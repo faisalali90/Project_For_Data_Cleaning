@@ -1,0 +1,2377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Column Rack — Spreadsheet Cleaner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --bg:#12181F;
+    --panel:#1B232D;
+    --panel-raised:#212B36;
+    --line:#2C3742;
+    --text:#EDEFF2;
+    --muted:#8B96A3;
+    --mint:#3DDC97;
+    --mint-dim:#245C42;
+    --amber:#E8A33D;
+    --amber-dim:#5C4420;
+    --red:#E85D4C;
+    --mono:'IBM Plex Mono', monospace;
+    --sans:'IBM Plex Sans', sans-serif;
+    --disp:'Space Grotesk', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    min-height:100vh;
+  }
+  ::selection{background:var(--mint-dim); color:var(--text);}
+  ::-webkit-scrollbar{width:10px; height:10px;}
+  ::-webkit-scrollbar-track{background:var(--panel);}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:6px;}
+
+  .topbar{
+    display:flex; align-items:center; gap:16px;
+    padding:14px 20px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, #161D25, #12181F);
+    flex-wrap:wrap;
+  }
+  .brand{display:flex; align-items:center; gap:10px; margin-right:8px;}
+  .brand-mark{
+    width:30px; height:30px; border-radius:6px;
+    background:repeating-linear-gradient(180deg, var(--mint) 0 3px, transparent 3px 7px);
+    border:1px solid var(--line);
+    flex-shrink:0;
+  }
+  .brand h1{
+    font-family:var(--disp); font-size:16px; font-weight:600; margin:0;
+    letter-spacing:0.2px;
+  }
+  .brand p{margin:0; font-size:11.5px; color:var(--muted); font-family:var(--mono);}
+
+  .spacer{flex:1;}
+
+  .btn{
+    font-family:var(--sans); font-weight:600; font-size:13px;
+    padding:9px 16px; border-radius:7px; border:1px solid var(--line);
+    background:var(--panel-raised); color:var(--text); cursor:pointer;
+    display:inline-flex; align-items:center; gap:8px;
+    transition:border-color .15s, transform .1s;
+  }
+  .btn:hover{border-color:#3d4a58;}
+  .btn:active{transform:translateY(1px);}
+  .btn:disabled{opacity:.4; cursor:not-allowed;}
+  .btn-mint{background:var(--mint); color:#0B1712; border-color:var(--mint);}
+  .btn-mint:hover{background:#4be8a6;}
+  .btn-amber{background:var(--amber); color:#241800; border-color:var(--amber);}
+  .btn-amber:hover{background:#f0b158;}
+  .btn-ghost{background:transparent;}
+  input[type=file]{display:none;}
+
+  select, .field{
+    font-family:var(--mono); font-size:12.5px;
+    background:var(--panel-raised); color:var(--text);
+    border:1px solid var(--line); border-radius:7px; padding:8px 10px;
+  }
+
+  .layout{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    min-height:calc(100vh - 61px);
+  }
+  @media (max-width: 880px){
+    .layout{grid-template-columns:1fr;}
+  }
+
+  /* ---- Rack (left rail) ---- */
+  .rack{
+    background:var(--panel);
+    border-right:1px solid var(--line);
+    padding:18px;
+    overflow-y:auto;
+  }
+  .workspace-panel{margin-bottom:14px;}
+  .workspace-heading{
+    display:flex; align-items:center; justify-content:space-between;
+    margin:0 2px 8px; color:var(--muted); font-family:var(--disp);
+    font-size:11px; font-weight:600; letter-spacing:1px; text-transform:uppercase;
+  }
+  .workspace-list{display:flex; flex-direction:column; gap:6px;}
+  .workspace-card{
+    display:flex; align-items:center; gap:8px; width:100%; min-width:0;
+    border:1px solid var(--line); border-radius:8px; padding:9px 10px;
+    background:var(--panel-raised); color:var(--text); cursor:pointer; text-align:left;
+  }
+  .workspace-card:hover{border-color:#3d4a58;}
+  .workspace-card.active{border-color:var(--mint); box-shadow:0 0 0 1px var(--mint-dim);}
+  .workspace-card .file-dot{width:7px; height:7px; border-radius:50%; background:var(--muted); flex-shrink:0;}
+  .workspace-card.active .file-dot{background:var(--mint);}
+  .workspace-card .file-info{min-width:0; flex:1;}
+  .workspace-card .file-name{display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-family:var(--mono); font-size:11.5px;}
+  .workspace-card .file-meta{display:block; color:var(--muted); font-size:10px; margin-top:3px;}
+  .workspace-card .file-tags{display:block; color:var(--mint); font-size:10px; margin-top:3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .workspace-card .file-close{border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:16px; padding:0 2px;}
+  .workspace-card .file-close:hover{color:var(--red);}
+  .merge-builder{border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:14px; background:var(--panel-raised);}
+  .merge-builder h3{font:600 12px var(--disp); text-transform:uppercase; letter-spacing:1px; color:var(--text); margin:0 0 5px;}
+  .merge-builder p{font-size:11px; color:var(--muted); line-height:1.45; margin:0 0 10px;}
+  .merge-filter{display:flex; align-items:center; gap:6px; margin:8px 0 10px; font:11px var(--mono); color:var(--muted);}
+  .merge-filter select,.merge-filter input{flex:1; min-width:0; padding:6px 7px; font-size:11px;}
+  .merge-file{border-top:1px solid var(--line); padding:9px 0 2px;}
+  .merge-file:first-child{border-top:0; padding-top:0;}
+  .merge-file-title{font:600 11px var(--mono); color:var(--mint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:5px;}
+  .merge-file-meta{display:grid; grid-template-columns:1fr 1fr; gap:6px; margin:6px 0 8px;}
+  .merge-file-meta input{width:100%; min-width:0; padding:6px 7px; font:11px var(--mono);}
+  .merge-column{display:flex; align-items:center; gap:6px; padding:3px 0; font:11px var(--mono); color:var(--text);}
+  .merge-column input{accent-color:var(--mint); flex-shrink:0;}
+  .merge-column span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .table-head{display:flex; align-items:center; justify-content:space-between; gap:8px; min-width:120px;}
+  .table-head .head-actions{display:flex; gap:3px; opacity:.35;}
+  .table-head:hover .head-actions{opacity:1;}
+  .head-action{border:1px solid transparent; border-radius:4px; background:transparent; color:var(--muted); cursor:pointer; font:10px var(--mono); padding:2px 4px;}
+  .head-action:hover{border-color:var(--line); color:var(--text); background:var(--panel);}
+  .head-action.delete:hover{color:var(--red);}
+  .rack-section{margin-bottom:10px; border:1px solid var(--line); border-radius:10px; overflow:hidden;}
+  .rack-title{
+    font-family:var(--disp); font-size:12px; font-weight:600;
+    text-transform:uppercase; letter-spacing:1px; color:var(--muted);
+    margin:0; display:flex; align-items:center; justify-content:space-between;
+    padding:12px 14px; cursor:pointer; user-select:none; background:var(--panel-raised);
+  }
+  .rack-title:hover{color:var(--text);}
+  .rack-title .chevron{
+    font-size:10px; opacity:.6; transition:transform .15s; flex-shrink:0; margin-left:8px;
+  }
+  .rack-section.open .rack-title .chevron{transform:rotate(90deg);}
+  .rack-body{display:none; padding:14px;}
+  .rack-section.open .rack-body{display:block;}
+  .rack-sub{font-size:11.5px; color:var(--muted); margin:0 0 12px 0; line-height:1.5;}
+
+  .empty-hint{
+    border:1px dashed var(--line); border-radius:10px; padding:24px 14px;
+    text-align:center; color:var(--muted); font-size:12.5px; line-height:1.6;
+  }
+
+  .col-row{
+    display:flex; align-items:center; gap:10px;
+    padding:8px 8px; border-radius:7px;
+    border:1px solid transparent;
+  }
+  .col-row:hover{background:var(--panel-raised);}
+  .col-row.merged-away{opacity:.35;}
+
+  .switch{
+    position:relative; width:34px; height:19px; flex-shrink:0;
+    border-radius:999px; background:#333f4c; border:1px solid var(--line);
+    cursor:pointer; transition:background .15s;
+  }
+  .switch.on{background:var(--mint-dim); border-color:var(--mint);}
+  .switch .knob{
+    position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%;
+    background:#7d8896; transition:left .15s, background .15s;
+  }
+  .switch.on .knob{left:17px; background:var(--mint);}
+
+  .pin{
+    width:9px; height:9px; border-radius:50%; flex-shrink:0;
+    border:1px solid var(--line); background:#333f4c; cursor:pointer;
+  }
+  .pin.selected{background:var(--amber); border-color:var(--amber); box-shadow:0 0 0 3px var(--amber-dim);}
+
+  .col-name{
+    font-family:var(--mono); font-size:12.5px; flex:1; overflow:hidden;
+    text-overflow:ellipsis; white-space:nowrap; cursor:default;
+  }
+  .col-tag{
+    font-family:var(--mono); font-size:9.5px; color:var(--muted);
+    border:1px solid var(--line); border-radius:4px; padding:1px 5px;
+  }
+  .edit-name-btn{
+    flex-shrink:0; width:20px; height:20px; border-radius:5px;
+    border:1px solid transparent; background:transparent; color:var(--muted);
+    cursor:pointer; font-size:11px; display:flex; align-items:center; justify-content:center;
+    opacity:0; transition:opacity .1s;
+  }
+  .col-row:hover .edit-name-btn{opacity:1;}
+  .edit-name-btn:hover{border-color:var(--line); color:var(--text); background:var(--panel);}
+  .col-name-input{
+    flex:1; min-width:0; font-family:var(--mono); font-size:12.5px;
+    background:#161D25; color:var(--text); border:1px solid var(--mint);
+    border-radius:5px; padding:3px 6px;
+  }
+
+  .splice-box{
+    border:1px solid var(--line); border-radius:10px; padding:14px;
+    background:var(--panel-raised);
+  }
+  .splice-box label{
+    display:block; font-size:11px; color:var(--muted); margin:10px 0 4px;
+    font-family:var(--mono); text-transform:uppercase; letter-spacing:.5px;
+  }
+  .splice-box label:first-child{margin-top:0;}
+  .splice-box input[type=text]{
+    width:100%; font-family:var(--mono); font-size:12.5px;
+    background:#161D25; color:var(--text); border:1px solid var(--line);
+    border-radius:6px; padding:8px 10px;
+  }
+  .splice-box .row{display:flex; align-items:center; gap:8px; margin-top:10px;}
+  .splice-box .row input[type=checkbox]{accent-color:var(--amber);}
+  .splice-box .row span{font-size:12px; color:var(--muted);}
+  .splice-note{font-size:11px; color:var(--muted); margin-top:8px; line-height:1.5;}
+
+  .splice-list{margin-top:14px; display:flex; flex-direction:column; gap:8px;}
+  .splice-chip{
+    display:flex; align-items:center; gap:8px;
+    background:#241E12; border:1px solid var(--amber-dim);
+    border-radius:8px; padding:8px 10px;
+  }
+  .splice-chip .info{flex:1; min-width:0;}
+  .splice-chip .name{font-family:var(--mono); font-size:12px; color:var(--amber); font-weight:600;}
+  .splice-chip .from{font-family:var(--mono); font-size:10.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+
+  .rule-row{
+    display:flex; align-items:center; gap:8px;
+    background:#161D25; border:1px solid var(--line); border-radius:6px;
+    padding:6px 10px; margin-top:6px;
+  }
+  .rule-row .rule-text{flex:1; font-family:var(--mono); font-size:11.5px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+  .rule-row .rule-text b{color:var(--mint); font-weight:600;}
+
+  .split-row{display:flex; align-items:center; gap:8px; margin-top:6px;}
+  .split-row input[type=checkbox]{accent-color:var(--mint); flex-shrink:0;}
+  .split-row input[type=text]{
+    flex:1; min-width:0; font-family:var(--mono); font-size:12px;
+    background:#161D25; color:var(--text); border:1px solid var(--line);
+    border-radius:6px; padding:6px 8px;
+  }
+  .split-row .from{font-size:10px; color:var(--muted); font-family:var(--mono); white-space:nowrap; flex-shrink:0;}
+
+  .uncat-row{
+    display:flex; flex-direction:column; gap:6px; margin-top:8px;
+    background:#161D25; border:1px solid var(--line); border-radius:7px; padding:9px 10px;
+  }
+  .uncat-row .valRow{display:flex; align-items:flex-start; gap:8px;}
+  .uncat-row .val{
+    flex:1; min-width:0; font-family:var(--mono); font-size:12px; color:var(--text);
+    line-height:1.4; word-break:break-word; white-space:normal;
+  }
+  .uncat-row .cnt{
+    flex-shrink:0; font-family:var(--mono); font-size:10px; color:var(--amber);
+    border:1px solid var(--amber-dim); background:var(--amber-dim); border-radius:4px; padding:2px 6px;
+  }
+  .uncat-row .inputRow{display:flex; align-items:center; gap:6px;}
+  .uncat-row input[type=text]{
+    flex:1; min-width:0; font-family:var(--mono); font-size:12px;
+    background:#0F151B; color:var(--text); border:1px solid var(--line);
+    border-radius:5px; padding:6px 8px;
+  }
+  .uncat-row button{
+    flex-shrink:0; font-size:12px; font-weight:600; padding:6px 12px; border-radius:5px;
+    border:1px solid var(--amber); background:var(--amber); color:#241800; cursor:pointer;
+  }
+  .uncat-row button:hover{background:#f0b158;}
+  .unplug{
+    width:22px; height:22px; border-radius:50%; border:1px solid var(--line);
+    background:transparent; color:var(--muted); cursor:pointer; font-size:13px; line-height:1;
+    display:flex; align-items:center; justify-content:center; flex-shrink:0;
+  }
+  .unplug:hover{border-color:var(--red); color:var(--red);}
+
+  /* ---- Main preview ---- */
+  .main{padding:20px; overflow-x:auto;}
+  .drop-zone{
+    border:1.5px dashed var(--line); border-radius:14px;
+    min-height:60vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:40px; gap:14px; color:var(--muted);
+    transition:border-color .15s, background .15s;
+  }
+  .drop-zone.drag{border-color:var(--mint); background:rgba(61,220,151,0.04);}
+  .drop-zone h2{font-family:var(--disp); color:var(--text); font-size:20px; margin:0; font-weight:600;}
+  .drop-zone p{font-size:13px; max-width:380px; line-height:1.6; margin:0;}
+  .drop-icon{
+    width:52px; height:52px; border-radius:12px; border:1px solid var(--line);
+    background:repeating-linear-gradient(180deg, var(--panel-raised) 0 6px, var(--bg) 6px 12px);
+  }
+
+  .toolbar{
+    display:flex; align-items:center; gap:12px; margin-bottom:14px; flex-wrap:wrap;
+  }
+  .badge{
+    font-family:var(--mono); font-size:11px; color:var(--muted);
+    border:1px solid var(--line); border-radius:999px; padding:5px 12px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .badge .dot{width:6px; height:6px; border-radius:50%; background:var(--mint);}
+
+  table{border-collapse:collapse; width:max-content; min-width:100%; font-family:var(--mono); font-size:12px;}
+  thead th{
+    position:sticky; top:0; background:var(--panel-raised); text-align:left;
+    padding:9px 12px; border-bottom:1px solid var(--line); border-right:1px solid var(--line);
+    color:var(--mint); font-weight:600; white-space:nowrap;
+  }
+  thead th.merged-col{color:var(--amber);}
+  tbody td{
+    padding:7px 12px; border-bottom:1px solid #202a34; border-right:1px solid #202a34;
+    white-space:nowrap; max-width:260px; overflow:hidden; text-overflow:ellipsis; color:#C7CFD9;
+  }
+  tbody tr:hover td{background:#1B232D;}
+  .table-wrap{border:1px solid var(--line); border-radius:10px; overflow:auto; max-height:70vh;}
+
+  .footnote{font-size:11px; color:var(--muted); margin-top:10px; font-family:var(--mono);}
+
+  .overlay{
+    position:fixed; inset:0; background:rgba(9,13,17,.72); display:none;
+    align-items:center; justify-content:center; z-index:50; backdrop-filter:blur(2px);
+  }
+  .overlay.show{display:flex;}
+  .overlay-box{
+    background:var(--panel-raised); border:1px solid var(--line); border-radius:12px;
+    padding:26px 30px; text-align:center; min-width:260px;
+  }
+  .spinner{
+    width:26px; height:26px; border-radius:50%; margin:0 auto 14px;
+    border:3px solid var(--line); border-top-color:var(--mint);
+    animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .overlay-box p{margin:0; font-size:13px; color:var(--muted); font-family:var(--mono);}
+
+  .share-panel{
+    border:1px solid var(--line); border-radius:10px; padding:14px; margin-top:18px;
+    background:var(--panel-raised); font-size:12px; color:var(--muted); line-height:1.7;
+  }
+  .share-panel b{color:var(--text);}
+  .share-panel summary{cursor:pointer; font-family:var(--disp); font-size:12px; font-weight:600; color:var(--text); text-transform:uppercase; letter-spacing:.5px;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <div class="brand-mark"></div>
+    <div>
+      <h1>Column Rack</h1>
+      <p>spreadsheet cleaner &amp; splicer</p>
+    </div>
+  </div>
+
+  <button class="btn" id="loadBtn" title="Select multiple files with Ctrl+Click or Shift+Click">Load files</button>
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" multiple>
+  <select id="sheetSelect" class="field" style="display:none;"></select>
+  <button class="btn" id="combineBtn">🧮 Combine files</button>
+  <input type="file" id="combineFileInput" accept=".xlsx,.xls,.csv" multiple style="display:none;">
+
+  <div class="spacer"></div>
+
+  <span class="badge" id="rowBadge" style="display:none;"><span class="dot"></span><span id="rowBadgeText">0 rows</span></span>
+  <button class="btn btn-ghost" id="saveRulesBtn" style="display:none;" title="Download your merge/normalize/split setup as a small file">💾 Save rules</button>
+  <button class="btn btn-ghost" id="loadRulesBtn" style="display:none;" title="Re-apply a rule set you saved earlier">📂 Load rules</button>
+  <button class="btn btn-ghost" id="saveDbRulesBtn" style="display:none;" title="Save this rule setup to the application database">Save to database</button>
+  <button class="btn btn-ghost" id="loadDbRulesBtn" style="display:none;" title="Load the latest saved setup for this file">Load from database</button>
+  <input type="file" id="rulesFileInput" accept=".json" style="display:none;">
+  <select id="exportFormat" class="field" style="display:none;">
+    <option value="xlsx">.xlsx</option>
+    <option value="csv">.csv</option>
+  </select>
+  <button class="btn btn-mint" id="exportBtn" style="display:none;">Export cleaned file</button>
+</div>
+
+<div class="layout">
+  <aside class="rack" id="rackPane" style="display:none;">
+
+    <div class="workspace-panel">
+      <div class="workspace-heading"><span>Open files</span><span id="workspaceCount">0</span></div>
+      <div class="workspace-list" id="workspaceList"></div>
+    </div>
+
+    <div class="merge-builder">
+      <h3>Merge builder</h3>
+      <p>Standard output order: Date, Success Count, In-Progress Count, Failed Count, Resource Name, Channel, Customer.</p>
+      <div class="merge-filter"><span>Rows:</span><select id="mergeDateMode"><option value="today">Today only</option><option value="all">All rows</option><option value="custom">Choose date</option></select><input id="mergeDateValue" type="date" style="display:none;"></div>
+      <div id="mergeBuilderList"></div>
+      <button class="btn btn-mint" id="mergeSelectedBtn" style="width:100%; justify-content:center; margin-top:10px;">Merge selected files</button>
+    </div>
+
+    <div class="rack-section">
+      <p class="rack-title">Column rack<span class="chevron">▸</span></p>
+      <div class="rack-body">
+        <p class="rack-sub">Columns start switched off — flip a switch on to include that column in the export. Click a pin (●) to select columns for splicing below. Hover a name to rename it.</p>
+        <div class="row" style="margin-top:0; margin-bottom:10px; gap:10px;">
+          <button class="btn btn-ghost" id="keepAllBtn" style="padding:5px 10px; font-size:11.5px;">Turn all on</button>
+          <button class="btn btn-ghost" id="keepNoneBtn" style="padding:5px 10px; font-size:11.5px;">Turn all off</button>
+        </div>
+        <div id="colList"></div>
+      </div>
+    </div>
+
+    <div class="rack-section">
+      <p class="rack-title">Splice bay<span class="chevron">▸</span></p>
+      <div class="rack-body">
+        <p class="rack-sub">Select 2+ pins above, name the output, then splice. Selected columns merge into one, in row order.</p>
+        <div class="splice-box">
+          <label>Output column name</label>
+          <input type="text" id="mergeName" placeholder="e.g. full_identifier">
+          <label>Separator</label>
+          <input type="text" id="mergeSep" value=" " placeholder="space, - , | ...">
+          <div class="row">
+            <input type="checkbox" id="removeOriginals" checked>
+            <span>Drop original columns from export after splicing</span>
+          </div>
+          <button class="btn btn-amber" id="spliceBtn" style="width:100%; justify-content:center; margin-top:14px;">⚡ Splice selected pins</button>
+          <p class="splice-note" id="selectedHint">No pins selected yet.</p>
+        </div>
+        <div class="splice-list" id="spliceList"></div>
+      </div>
+    </div>
+
+    <div class="rack-section">
+      <p class="rack-title">Normalize bay<span class="chevron">▸</span></p>
+      <div class="rack-body">
+        <p class="rack-sub">Builds a new column from a messy one — e.g. Status → Updated_Status, where any "Success…" text becomes just "Success". The original column is untouched.</p>
+        <div class="splice-box">
+          <label>Column to read from</label>
+          <select id="normColumnSelect" style="width:100%;"></select>
+          <label>New column name</label>
+          <input type="text" id="normNewName" placeholder="e.g. Updated_Status">
+          <label>Rule: value starts with…</label>
+          <input type="text" id="normMatch" placeholder="e.g. Success">
+          <label>…becomes</label>
+          <input type="text" id="normLabel" placeholder="e.g. Success">
+          <div class="row">
+            <input type="checkbox" id="normCaseInsensitive" checked>
+            <span>Ignore upper/lower case when matching</span>
+          </div>
+          <button class="btn" id="addRuleBtn" style="width:100%; justify-content:center; margin-top:14px;">+ Add rule</button>
+          <div id="ruleList" style="margin-top:10px;"></div>
+
+          <button class="btn" id="findUncatBtn" style="width:100%; justify-content:center; margin-top:14px;">🔍 Find uncategorized values</button>
+          <p class="splice-note" id="uncatSummary"></p>
+          <div id="uncatList" style="margin-top:6px;"></div>
+
+          <label style="margin-top:14px;">Everything else becomes <span style="opacity:.6;">(optional)</span></label>
+          <input type="text" id="normFallback" placeholder="e.g. Failed — leave blank to keep original text">
+          <div class="row">
+            <input type="checkbox" id="normRemoveOriginal">
+            <span>Drop the original column from export</span>
+          </div>
+          <button class="btn btn-amber" id="applyNormBtn" style="width:100%; justify-content:center; margin-top:14px;">✓ Create / update column</button>
+        </div>
+        <div class="splice-list" id="normList"></div>
+      </div>
+    </div>
+
+    <div class="rack-section">
+      <p class="rack-title">Split bay<span class="chevron">▸</span></p>
+      <div class="rack-body">
+        <p class="rack-sub">Turn one column's values into separate columns — e.g. Status becomes a Success column, a Failed column, and an In-Progress column. Each row gets its value in the matching column and blanks in the others.</p>
+        <div class="splice-box">
+          <label>Column to split</label>
+          <select id="splitColumnSelect" style="width:100%;"></select>
+          <button class="btn" id="detectValuesBtn" style="width:100%; justify-content:center; margin-top:14px;">Detect values in this column</button>
+          <div id="splitDraftList" style="margin-top:10px;"></div>
+          <div class="row">
+            <input type="checkbox" id="splitRemoveOriginal" checked>
+            <span>Drop original column from export after split</span>
+          </div>
+          <button class="btn btn-amber" id="applySplitBtn" style="width:100%; justify-content:center; margin-top:14px;">✂ Apply split</button>
+        </div>
+        <div class="splice-list" id="splitList"></div>
+      </div>
+    </div>
+
+    <div class="rack-section">
+      <p class="rack-title">Filename bay<span class="chevron">▸</span></p>
+      <div class="rack-body">
+          <p class="rack-sub">Enter the Customer and Channel names for this file. They will be saved with this file and used automatically when files are merged.</p>
+        <div class="splice-box">
+            <label>Customer name</label>
+            <input type="text" id="filenameCustomer" placeholder="e.g. Acer">
+            <label>Channel name</label>
+            <input type="text" id="filenameChannel" placeholder="e.g. Amazon">
+            <button class="btn btn-amber" id="saveFilenameNamesBtn" style="width:100%; justify-content:center; margin-top:14px;">Save names</button>
+        </div>
+        <div class="splice-list" id="fnMappingList"></div>
+      </div>
+    </div>
+
+    <details class="share-panel">
+      <summary>How to give this app to someone else</summary>
+      <p style="margin-top:10px;">This whole tool is <b>one HTML file</b> — no server, no install, no account.</p>
+      <p>Download it (via the artifact's download / "..." menu), then send that single <b>.html</b> file over email, WhatsApp, Drive, USB — anything. The other person just double-clicks it and it opens in their browser.</p>
+      <p>Their data never leaves their computer — everything happens locally in the browser tab, nothing is uploaded anywhere.</p>
+    </details>
+  </aside>
+
+  <main class="main">
+    <div class="drop-zone" id="dropZone">
+      <div class="drop-icon"></div>
+      <h2>Drop a spreadsheet here</h2>
+      <p>.xlsx, .xls or .csv — use "Load files" above. Select multiple files with Ctrl+Click or Shift+Click, then click Open. Each file gets its own workspace.</p>
+    </div>
+
+    <div id="previewArea" style="display:none;">
+      <div class="toolbar">
+        <span class="badge"><span class="dot" style="background:var(--amber);"></span><span id="colCountText">0 columns kept</span></span>
+      </div>
+      <div class="share-panel" id="largeSheetBanner" style="display:none; border-color:var(--amber-dim); margin-top:0; margin-bottom:14px;">
+        <span id="largeSheetText"></span>
+        <button class="btn btn-ghost" id="loadFullBtn" style="margin-left:10px; padding:5px 10px; font-size:12px;">Load full sheet anyway</button>
+      </div>
+      <div class="table-wrap">
+        <table id="previewTable"></table>
+      </div>
+      <p class="footnote" id="previewFootnote"></p>
+    </div>
+
+    <div id="combinePane" style="display:none;">
+      <div class="toolbar">
+        <button class="btn btn-ghost" id="backToCleanerBtn">← Back to cleaner</button>
+        <span class="badge"><span class="dot"></span><span id="combineFileCount">0 files loaded</span></span>
+        <button class="btn" id="addCombineFilesBtn">+ Add files</button>
+        <button class="btn btn-mint" id="mergeFilesBtn">🔗 Merge files</button>
+        <button class="btn btn-mint" id="exportCombineBtn" style="display:none;">Export merged file</button>
+      </div>
+      <p class="rack-sub" style="margin:0 0 12px 0;">Stacks every row from every file into one sheet, lined up by column name. A file missing a column just gets left blank there — nothing is summarized or counted.</p>
+      <div id="combineFileList" style="margin-bottom:16px; display:flex; flex-direction:column; gap:6px;"></div>
+
+      <div class="table-wrap">
+        <table id="combineTable"></table>
+      </div>
+      <p class="footnote" id="combineFootnote"></p>
+    </div>
+  </main>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-box">
+    <div class="spinner"></div>
+    <p id="overlayText">Reading file…</p>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---- State ----
+  let workbook = null;
+  let headers = [];          // original column names, in order
+  let rows = [];              // array of arrays, aligned to headers
+  let keep = {};               // header -> bool
+  let selectedPins = new Set(); // headers currently selected for splicing
+  let merges = [];             // {id, name, sources:[...], sep, removeOriginals}
+  let mergeCounter = 0;
+  let currentSheet = null;     // current worksheet object (for re-reading on export)
+  let currentRange = null;     // decoded range of the current sheet
+  let isPreviewOnly = false;   // true when the rack is showing a capped preview of a huge sheet
+  let totalDataRows = 0;
+  let normalizations = [];     // [{id, sourceColumn, outputName, rules:[{match,label}], caseInsensitive, fallbackLabel, removeOriginal}]
+  let normDraftRules = [];     // rules being built in the editor, before "Apply"
+  let normCounter = 0;
+  let fileBaseName = 'data';   // source file name (no extension), used for the export filename
+  let splits = [];             // {id, sourceColumn, mappings:[{value,colName}], removeOriginal}
+  let splitDraftValues = [];   // detected distinct values, before "Apply split"
+  let splitCounter = 0;
+  let filenameParts = [];      // current file's name, split on '_'
+  let filenameMappings = [];   // [{id, partIndex, columnName}] — NOT reset between uploads
+  let fnCounter = 0;
+  let combineFiles = [];       // [{name, headers, rows}] — files loaded for merging
+  let workspaces = [];
+  let activeWorkspaceId = null;
+  let workspaceCounter = 0;
+  let splitCatalog = {};
+  let persistedEditorDraft = null;
+  let persistedFilenameDraft = null;
+  let mergeSelections = {};
+  let mergeCustomer = '';
+  let mergeChannel = '';
+
+  // Rules are stored by source file name. The workbook itself remains local
+  // to the current browser tab, but every file's cleaning setup survives a
+  // refresh and is restored when that file is loaded again.
+  const RULES_STORAGE_KEY = 'column_rack_file_rules_v2';
+
+  function ruleStorageName(name){
+    return String(name || 'data').trim().toLowerCase();
+  }
+
+  function currentRuleConfig(){
+    splits.forEach(split => rememberSplitMappings(split.sourceColumn, split.mappings));
+    return {
+      savedFrom: fileBaseName,
+      headers, keep, merges, normalizations, splits, filenameMappings,
+      mergeCounter, normCounter, splitCounter, fnCounter,
+      splitCatalog,
+      mergeCustomer,
+      mergeChannel,
+      editorDraft: {
+        column: normColumnSelect ? normColumnSelect.value : '',
+        newName: normNewName ? normNewName.value : '',
+        match: normMatch ? normMatch.value : '',
+        label: normLabel ? normLabel.value : '',
+        caseInsensitive: normCaseInsensitive ? normCaseInsensitive.checked : true,
+        fallback: normFallback ? normFallback.value : '',
+        removeOriginal: normRemoveOriginal ? normRemoveOriginal.checked : false,
+        rules: normDraftRules.map(rule => ({...rule}))
+      },
+      filenameDraft: {
+        customer: mergeCustomer,
+        channel: mergeChannel
+      }
+    };
+  }
+
+  function saveAllRules(){
+    syncActiveWorkspace();
+    try{
+      const allRules = JSON.parse(localStorage.getItem(RULES_STORAGE_KEY) || '{}');
+      allRules[ruleStorageName(fileBaseName)] = currentRuleConfig();
+      localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(allRules));
+    }catch(e){ /* localStorage unavailable — silently skip, nothing else depends on it */ }
+  }
+
+  function loadRulesForFile(sourceName){
+    try{
+      const allRules = JSON.parse(localStorage.getItem(RULES_STORAGE_KEY) || '{}');
+      let d = allRules[ruleStorageName(sourceName)];
+      // Migrate the previous one-file global setup when no per-file setup exists.
+      if(!d){
+        const legacy = JSON.parse(localStorage.getItem('column_rack_rules_v1') || 'null');
+        if(legacy && (legacy.merges || legacy.normalizations || legacy.splits || legacy.keep)) d = legacy;
+      }
+      if(!d){ splitCatalog = {}; return; }
+      merges = d.merges || [];
+      normalizations = d.normalizations || [];
+      splits = d.splits || [];
+      keep = d.keep || {};
+      filenameMappings = d.filenameMappings || [];
+      mergeCounter = d.mergeCounter || 0;
+      normCounter = d.normCounter || 0;
+      splitCounter = d.splitCounter || 0;
+      fnCounter = d.fnCounter || 0;
+      splitCatalog = d.splitCatalog || {};
+      persistedEditorDraft = d.editorDraft || null;
+      persistedFilenameDraft = d.filenameDraft || null;
+      mergeCustomer = d.mergeCustomer || '';
+      mergeChannel = d.mergeChannel || '';
+    }catch(e){ /* corrupt or unavailable — just start fresh */ }
+  }
+
+  function restoreEditorDraft(){
+    const draft = persistedEditorDraft;
+    persistedEditorDraft = null;
+    if(!draft || !headers.includes(draft.column)) return;
+    normColumnSelect.value = draft.column;
+    normNewName.value = draft.newName || ('Updated_' + draft.column);
+    normMatch.value = draft.match || '';
+    normLabel.value = draft.label || '';
+    normCaseInsensitive.checked = draft.caseInsensitive !== false;
+    normFallback.value = draft.fallback || '';
+    normRemoveOriginal.checked = draft.removeOriginal === true;
+    normDraftRules = (draft.rules || []).map(rule => ({...rule}));
+    renderDraftRules();
+  }
+
+  function restoreFilenameDraft(){
+    const draft = persistedFilenameDraft;
+    persistedFilenameDraft = null;
+    filenameCustomer.value = mergeCustomer || draft?.customer || '';
+    filenameChannel.value = mergeChannel || draft?.channel || '';
+  }
+
+const PREVIEW_LIMIT = 2000;      // rows to load for editing when a sheet is huge
+  const AUTO_FULL_THRESHOLD = 8000; // sheets at or under this size load in full immediately
+  const CHUNK_SIZE = 4000;          // rows parsed per tick, keeps the tab responsive
+
+  const el = id => document.getElementById(id);
+  const fileInput = el('fileInput');
+  const loadBtn = el('loadBtn');
+  const dropZone = el('dropZone');
+  const sheetSelect = el('sheetSelect');
+  const rackPane = el('rackPane');
+  const workspaceList = el('workspaceList');
+  const workspaceCount = el('workspaceCount');
+  const mergeBuilderList = el('mergeBuilderList');
+  const mergeSelectedBtn = el('mergeSelectedBtn');
+  const mergeDateMode = el('mergeDateMode');
+  const mergeDateValue = el('mergeDateValue');
+  const STANDARD_MERGE_COLUMNS = [
+    {label:'Date', aliases:['Date','Request Date','Updated Date','Update Date']},
+    {label:'Success Count', aliases:['Success Count']},
+    {label:'In-Progress Count', aliases:['In-Progress Count','In-progress Count','In Progress Count']},
+    {label:'Failed Count', aliases:['Failed Count']},
+    {label:'Resource Name', aliases:['Resource Name','Resource']},
+    {label:'Channel', aliases:['Channel','Marketplace']},
+    {label:'Customer', aliases:['Customer','Customer Name']}
+  ];
+  mergeDateValue.value = new Date().toISOString().slice(0,10);
+  mergeDateMode.addEventListener('change', () => {
+    mergeDateValue.style.display = mergeDateMode.value === 'custom' ? 'inline-flex' : 'none';
+  });
+  function normalizedName(value){ return String(value || '').toLowerCase().replace(/[^a-z0-9]/g,''); }
+  function findStandardColumn(columns, standard){
+    const aliases = [standard.label].concat(standard.aliases || []).map(normalizedName);
+    return columns.find(column => aliases.includes(normalizedName(column.label)));
+  }
+  function defaultFilenamePartIndex(label, parts){
+    if(!parts || parts.length < 2) return -1;
+    const offset = normalizedName(parts[0]) === 'new' ? 1 : 0;
+    if(label === 'Customer') return offset;
+    if(label === 'Channel') return offset + 1;
+    return -1;
+  }
+  function addMergeFilenameFallbacks(columns){
+    const output = columns.slice();
+    ['Customer','Channel'].forEach(label => {
+      if(output.some(column => normalizedName(column.label) === normalizedName(label))) return;
+      const partIndex = defaultFilenamePartIndex(label, filenameParts);
+      if(partIndex >= 0 && filenameParts[partIndex]) output.push({key:'__merge_fallback_'+label, label, isFilenameCol:true, partIndex});
+    });
+    return output;
+  }
+  const colList = el('colList');
+  const previewArea = el('previewArea');
+  const previewTable = el('previewTable');
+  const rowBadge = el('rowBadge');
+  const rowBadgeText = el('rowBadgeText');
+  const colCountText = el('colCountText');
+  const exportBtn = el('exportBtn');
+  const exportFormat = el('exportFormat');
+  const saveDbRulesBtn = el('saveDbRulesBtn');
+  const loadDbRulesBtn = el('loadDbRulesBtn');
+  const overlay = el('overlay');
+  const overlayText = el('overlayText');
+  const mergeName = el('mergeName');
+  const mergeSep = el('mergeSep');
+  const removeOriginals = el('removeOriginals');
+  const spliceBtn = el('spliceBtn');
+  const spliceList = el('spliceList');
+  const selectedHint = el('selectedHint');
+  const previewFootnote = el('previewFootnote');
+  const largeSheetBanner = el('largeSheetBanner');
+  const largeSheetText = el('largeSheetText');
+  const loadFullBtn = el('loadFullBtn');
+  const normColumnSelect = el('normColumnSelect');
+  const normNewName = el('normNewName');
+  const normMatch = el('normMatch');
+  const normLabel = el('normLabel');
+  const normCaseInsensitive = el('normCaseInsensitive');
+  const normFallback = el('normFallback');
+  const normRemoveOriginal = el('normRemoveOriginal');
+  const addRuleBtn = el('addRuleBtn');
+  const ruleList = el('ruleList');
+  const applyNormBtn = el('applyNormBtn');
+  const normList = el('normList');
+  const findUncatBtn = el('findUncatBtn');
+  const uncatSummary = el('uncatSummary');
+  const uncatList = el('uncatList');
+  const splitColumnSelect = el('splitColumnSelect');
+  const detectValuesBtn = el('detectValuesBtn');
+  const splitDraftList = el('splitDraftList');
+  const splitRemoveOriginal = el('splitRemoveOriginal');
+  const applySplitBtn = el('applySplitBtn');
+  const splitList = el('splitList');
+  const saveRulesBtn = el('saveRulesBtn');
+  const filenameCustomer = el('filenameCustomer');
+  const filenameChannel = el('filenameChannel');
+  const saveFilenameNamesBtn = el('saveFilenameNamesBtn');
+  const fnMappingList = el('fnMappingList');
+  const loadRulesBtn = el('loadRulesBtn');
+  const rulesFileInput = el('rulesFileInput');
+  const keepAllBtn = el('keepAllBtn');
+  const keepNoneBtn = el('keepNoneBtn');
+  const combineBtn = el('combineBtn');
+  const combineFileInput = el('combineFileInput');
+  const combinePane = el('combinePane');
+  const backToCleanerBtn = el('backToCleanerBtn');
+  const combineFileCount = el('combineFileCount');
+  const addCombineFilesBtn = el('addCombineFilesBtn');
+  const combineFileList = el('combineFileList');
+  const mergeFilesBtn = el('mergeFilesBtn');
+  const combineTable = el('combineTable');
+  const combineFootnote = el('combineFootnote');
+  const exportCombineBtn = el('exportCombineBtn');
+
+  [normColumnSelect, normNewName, normMatch, normLabel, normCaseInsensitive, normFallback, normRemoveOriginal].forEach(control => {
+    control.addEventListener('input', saveAllRules);
+    control.addEventListener('change', saveAllRules);
+  });
+  [filenameCustomer, filenameChannel].forEach(control => {
+    control.addEventListener('input', saveAllRules);
+    control.addEventListener('change', saveAllRules);
+  });
+  saveFilenameNamesBtn.addEventListener('click', () => {
+    mergeCustomer = filenameCustomer.value.trim();
+    mergeChannel = filenameChannel.value.trim();
+    syncActiveWorkspace();
+    saveAllRules();
+    renderWorkspaceList();
+    alert('Customer and Channel names saved for this file.');
+  });
+
+  function syncActiveWorkspace(){
+    const workspace = workspaces.find(item => item.id === activeWorkspaceId);
+    if(!workspace) return;
+    splits.forEach(split => rememberSplitMappings(split.sourceColumn, split.mappings));
+    Object.assign(workspace, {
+      workbook, headers, rows, keep, selectedPins, merges, mergeCounter,
+      currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations,
+      normDraftRules, normCounter, fileBaseName, splits, splitDraftValues,
+      splitCounter, filenameParts, filenameMappings, fnCounter, mergeCustomer, mergeChannel
+    });
+  }
+
+  function restoreWorkspace(workspace){
+    ({workbook, headers, rows, keep, selectedPins, merges, mergeCounter,
+      currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations,
+      normDraftRules, normCounter, fileBaseName, splits, splitDraftValues,
+      splitCounter, filenameParts, filenameMappings, fnCounter, mergeCustomer, mergeChannel} = workspace);
+    if(!filenameParts || !filenameParts.length){
+      filenameParts = String(fileBaseName || '').split('_').map(s => s.trim()).filter(s => s !== '');
+      workspace.filenameParts = filenameParts;
+    }
+    populateSheetSelect();
+    renderFilenameParts();
+    renderColumnRack();
+    renderPreview();
+    rowBadgeText.textContent = totalDataRows.toLocaleString() + ' rows' + (isPreviewOnly ? ' (editing first ' + rows.length.toLocaleString() + ')' : '');
+  }
+
+  function renderWorkspaceList(){
+    workspaceCount.textContent = workspaces.length;
+    workspaceList.innerHTML = '';
+    workspaces.forEach(workspace => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'workspace-card' + (workspace.id === activeWorkspaceId ? ' active' : '');
+      card.title = 'Switch to ' + workspace.fileBaseName;
+      card.innerHTML = '<span class="file-dot"></span><span class="file-info"><span class="file-name"></span><span class="file-meta"></span><span class="file-tags"></span></span><span class="file-close" title="Close file">×</span>';
+      card.querySelector('.file-name').textContent = workspace.fileBaseName;
+      card.querySelector('.file-meta').textContent = workspace.totalDataRows.toLocaleString() + ' rows';
+      const fileTags = card.querySelector('.file-tags');
+      const tags = [];
+      if(workspace.mergeCustomer) tags.push('Customer: ' + workspace.mergeCustomer);
+      if(workspace.mergeChannel) tags.push('Channel: ' + workspace.mergeChannel);
+      fileTags.textContent = tags.join('  |  ');
+      card.addEventListener('click', () => activateWorkspace(workspace.id));
+      card.querySelector('.file-close').addEventListener('click', event => {
+        event.stopPropagation();
+        closeWorkspace(workspace.id);
+      });
+      workspaceList.appendChild(card);
+    });
+    renderMergeBuilder();
+  }
+
+  function renderMergeBuilder(){
+    mergeBuilderList.innerHTML = '';
+    if(!workspaces.length){
+      mergeBuilderList.innerHTML = '<p>Load files first.</p>';
+      mergeSelectedBtn.disabled = true;
+      return;
+    }
+    mergeSelectedBtn.disabled = false;
+    workspaces.forEach(workspace => {
+      const fileBox = document.createElement('div');
+      fileBox.className = 'merge-file';
+      const title = document.createElement('div');
+      title.className = 'merge-file-title';
+      title.textContent = workspace.fileBaseName;
+      fileBox.appendChild(title);
+      const fileMeta = document.createElement('div');
+      fileMeta.className = 'merge-file-meta';
+      const customerInput = document.createElement('input');
+      customerInput.type = 'text';
+      customerInput.placeholder = 'Customer name';
+      customerInput.value = workspace.mergeCustomer || '';
+      const channelInput = document.createElement('input');
+      channelInput.type = 'text';
+      channelInput.placeholder = 'Channel name';
+      channelInput.value = workspace.mergeChannel || '';
+      customerInput.addEventListener('input', () => { workspace.mergeCustomer = customerInput.value.trim(); saveWorkspaceMetadata(workspace); });
+      channelInput.addEventListener('input', () => { workspace.mergeChannel = channelInput.value.trim(); saveWorkspaceMetadata(workspace); });
+      fileMeta.appendChild(customerInput);
+      fileMeta.appendChild(channelInput);
+      fileBox.appendChild(fileMeta);
+      const columns = workspace === workspaces.find(item => item.id === activeWorkspaceId)
+        ? addMergeFilenameFallbacks(finalColumns())
+        : getWorkspaceOutputColumns(workspace);
+      const selected = mergeSelections[workspace.id] || (mergeSelections[workspace.id] = new Set());
+      STANDARD_MERGE_COLUMNS.forEach(standard => {
+        const column = findStandardColumn(columns, standard);
+        if(column && !selected.has(standard.label)) selected.add(standard.label);
+        const label = document.createElement('label'); label.className = 'merge-column';
+        const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = selected.has(standard.label);
+        checkbox.disabled = !column;
+        checkbox.addEventListener('change', () => {
+          if(checkbox.checked) selected.add(standard.label); else selected.delete(standard.label);
+        });
+        const text = document.createElement('span'); text.textContent = standard.label + (column ? '' : ' (blank)'); text.title = column ? column.label : 'No matching column in this file; blank values will be used';
+        label.appendChild(checkbox); label.appendChild(text); fileBox.appendChild(label);
+      });
+      mergeBuilderList.appendChild(fileBox);
+    });
+  }
+
+    function saveWorkspaceMetadata(workspace){
+      const allRules = JSON.parse(localStorage.getItem(RULES_STORAGE_KEY) || '{}');
+      const key = ruleStorageName(workspace.fileBaseName);
+      const config = allRules[key] || {savedFrom: workspace.fileBaseName};
+      config.mergeCustomer = workspace.mergeCustomer || '';
+      config.mergeChannel = workspace.mergeChannel || '';
+      allRules[key] = config;
+      localStorage.setItem(RULES_STORAGE_KEY, JSON.stringify(allRules));
+    }
+
+  function getWorkspaceOutputColumns(workspace){
+    const saved = {workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter};
+    ({workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter} = workspace);
+    const columns = addMergeFilenameFallbacks(finalColumns());
+    ({workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter} = saved);
+    return columns;
+  }
+
+  function activateWorkspace(id){
+    if(id === activeWorkspaceId) return;
+    syncActiveWorkspace();
+    const workspace = workspaces.find(item => item.id === id);
+    if(!workspace) return;
+    activeWorkspaceId = id;
+    restoreWorkspace(workspace);
+    rackPane.style.display = 'block';
+    previewArea.style.display = 'block';
+    dropZone.style.display = 'none';
+    rowBadge.style.display = 'inline-flex';
+    exportBtn.style.display = 'inline-flex';
+    saveRulesBtn.style.display = 'inline-flex';
+    loadRulesBtn.style.display = 'inline-flex';
+    saveDbRulesBtn.style.display = 'inline-flex';
+    loadDbRulesBtn.style.display = 'inline-flex';
+    exportFormat.style.display = 'inline-flex';
+    renderWorkspaceList();
+  }
+
+  function closeWorkspace(id){
+    const index = workspaces.findIndex(item => item.id === id);
+    if(index < 0) return;
+    if(id === activeWorkspaceId) syncActiveWorkspace();
+    workspaces.splice(index, 1);
+    if(id === activeWorkspaceId){
+      const next = workspaces[index] || workspaces[index - 1];
+      activeWorkspaceId = null;
+      if(next) activateWorkspace(next.id);
+      else {
+        rackPane.style.display = 'none';
+        previewArea.style.display = 'none';
+        dropZone.style.display = 'flex';
+        rowBadge.style.display = 'none';
+        renderWorkspaceList();
+      }
+    } else renderWorkspaceList();
+  }
+
+  function startWorkspace(baseName, loadedWorkbook){
+    syncActiveWorkspace();
+    workbook = loadedWorkbook;
+    headers = []; rows = []; keep = {}; selectedPins = new Set(); merges = [];
+    mergeCounter = 0; currentSheet = null; currentRange = null; isPreviewOnly = false;
+    totalDataRows = 0; normalizations = []; normDraftRules = []; normCounter = 0;
+    fileBaseName = baseName; splits = []; splitDraftValues = []; splitCounter = 0;
+    filenameParts = baseName.split('_').map(s => s.trim()).filter(s => s !== '');
+    filenameMappings = []; fnCounter = 0;
+    mergeCustomer = ''; mergeChannel = '';
+    loadRulesForFile(baseName);
+    const workspace = {id: 'w' + (++workspaceCounter), fileBaseName: baseName, mergeCustomer, mergeChannel};
+    workspaces.push(workspace);
+    activeWorkspaceId = workspace.id;
+    syncActiveWorkspace();
+    renderWorkspaceList();
+  }
+
+  function getEffectiveSplitEntries(){
+    const entries = splits.map(split => ({...split, mappings: split.mappings.map(mapping => ({...mapping}))}));
+    const available = headers.concat(normalizations.map(item => item.outputName));
+    const catalogSources = new Set(Object.keys(splitCatalog));
+    entries.forEach(split => catalogSources.add(split.sourceColumn));
+    catalogSources.forEach(sourceColumn => {
+      if(!available.includes(sourceColumn)) return;
+      const catalogMappings = (splitCatalog[sourceColumn] || []).map(mapping => ({...mapping}));
+      // Status splits are used as a common merge schema. Keep the expected
+      // In-progress column even when this particular sheet has no such rows.
+      if(sourceColumn === 'Updated_Status'){
+        const expected = {value:'In-progress', colName:'In-Progress Count'};
+        const progressMapping = catalogMappings.find(mapping => mapping.value.toLowerCase() === expected.value.toLowerCase());
+        if(progressMapping) progressMapping.colName = expected.colName;
+        else catalogMappings.push(expected);
+      }
+      let entry = entries.find(split => split.sourceColumn === sourceColumn);
+      if(!entry){
+        entry = {id:'catalog_' + sourceColumn, sourceColumn, mappings:[], removeOriginal:false};
+        entries.push(entry);
+      }
+      const known = new Set(entry.mappings.map(mapping => mapping.value));
+      catalogMappings.forEach(mapping => {
+        const existing = entry.mappings.find(item => item.value.toLowerCase() === mapping.value.toLowerCase());
+        if(existing && sourceColumn === 'Updated_Status' && mapping.value.toLowerCase() === 'in-progress') existing.colName = mapping.colName;
+        else if(!known.has(mapping.value)) entry.mappings.push({...mapping});
+      });
+    });
+    return entries;
+  }
+
+  function rememberSplitMappings(sourceColumn, mappings){
+    const catalog = splitCatalog[sourceColumn] || [];
+    const byValue = new Map(catalog.map(mapping => [mapping.value, mapping]));
+    mappings.forEach(mapping => byValue.set(mapping.value, {value:mapping.value, colName:mapping.colName}));
+    splitCatalog[sourceColumn] = Array.from(byValue.values());
+  }
+
+  keepAllBtn.addEventListener('click', () => {
+    headers.forEach(h => keep[h] = true);
+    saveAllRules();
+    renderColumnRack(); renderPreview();
+  });
+  keepNoneBtn.addEventListener('click', () => {
+    headers.forEach(h => keep[h] = false);
+    saveAllRules();
+    renderColumnRack(); renderPreview();
+  });
+
+  // ==========================================================
+  // Combine & Summarize — merges several already-cleaned files
+  // into one pivot-style report (Customer/Channel row counts).
+  // ==========================================================
+  combineBtn.addEventListener('click', () => {
+    rackPane.style.display = 'none';
+    dropZone.style.display = 'none';
+    previewArea.style.display = 'none';
+    combinePane.style.display = 'block';
+  });
+  backToCleanerBtn.addEventListener('click', () => {
+    combinePane.style.display = 'none';
+    if(headers.length){
+      rackPane.style.display = 'block';
+      previewArea.style.display = 'block';
+    } else {
+      dropZone.style.display = 'flex';
+    }
+  });
+
+  addCombineFilesBtn.addEventListener('click', () => combineFileInput.click());
+  combineFileInput.addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    combineFileInput.value = '';
+    if(!files.length) return;
+    loadCombineFilesQueue(files, 0);
+  });
+
+  function loadCombineFilesQueue(files, i){
+    if(i >= files.length){ hideOverlay(); renderCombineFileList(); return; }
+    const file = files[i];
+    showOverlay('Reading ' + file.name + '… (' + (i+1) + ' / ' + files.length + ')');
+    const reader = new FileReader();
+    reader.onload = evt => {
+      try{
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, {type:'array'});
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const declaredRange = XLSX.utils.decode_range(ws['!ref']);
+        const range = getEffectiveRange(ws, declaredRange);
+        readRowsChunked(ws, range, null,
+          () => {},
+          (headerRow, dataRows) => {
+            const hdrs = headerRow.map((h,idx) => (h===''||h===null||h===undefined) ? ('Column '+(idx+1)) : String(h));
+            combineFiles.push({
+              name: file.name.replace(/\.[^/.]+$/, ''),
+              headers: hdrs,
+              rows: dataRows
+            });
+            loadCombineFilesQueue(files, i+1);
+          }
+        );
+      }catch(err){
+        alert('Could not read ' + file.name + ': ' + err.message);
+        loadCombineFilesQueue(files, i+1);
+      }
+    };
+    reader.onerror = () => loadCombineFilesQueue(files, i+1);
+    reader.readAsArrayBuffer(file);
+  }
+
+  function renderCombineFileList(){
+    combineFileCount.textContent = combineFiles.length + ' file' + (combineFiles.length===1?'':'s') + ' loaded';
+    combineFileList.innerHTML = '';
+    combineFiles.forEach((f, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'splice-chip';
+      chip.innerHTML = '<div class="info"><div class="name">' + escapeHtml(f.name) + '</div>' +
+        '<div class="from">' + f.rows.length.toLocaleString() + ' rows, ' + f.headers.length + ' columns</div></div>';
+      const btn = document.createElement('button');
+      btn.className = 'unplug'; btn.textContent = '×'; btn.title = 'Remove this file';
+      btn.addEventListener('click', () => { combineFiles.splice(idx,1); renderCombineFileList(); });
+      chip.appendChild(btn);
+      combineFileList.appendChild(chip);
+    });
+  }
+
+  let mergedHeaders = [];
+  let mergedRows = [];
+
+  mergeFilesBtn.addEventListener('click', () => {
+    if(!combineFiles.length){ alert('Add at least one file first.'); return; }
+
+    // Union of every column name across every file, in first-seen order.
+    mergedHeaders = [];
+    const seen = new Set();
+    combineFiles.forEach(f => f.headers.forEach(h => { if(!seen.has(h)){ seen.add(h); mergedHeaders.push(h); } }));
+
+    mergedRows = [];
+    combineFiles.forEach(f => {
+      const hIndex = {}; f.headers.forEach((h,i) => hIndex[h]=i);
+      f.rows.forEach(r => {
+        mergedRows.push(mergedHeaders.map(h => Object.prototype.hasOwnProperty.call(hIndex, h) ? (r[hIndex[h]] ?? '') : ''));
+      });
+    });
+
+    renderCombineTable();
+  });
+
+  function renderCombineTable(){
+    if(!mergedRows.length){ combineTable.innerHTML=''; combineFootnote.textContent=''; exportCombineBtn.style.display='none'; return; }
+    const previewRows = mergedRows.slice(0, 60);
+    let html = '<thead><tr>' + mergedHeaders.map(h => '<th>'+escapeHtml(h)+'</th>').join('') + '</tr></thead><tbody>';
+    previewRows.forEach(r => {
+      html += '<tr>' + r.map(v => '<td>'+escapeHtml(String(v ?? ''))+'</td>').join('') + '</tr>';
+    });
+    html += '</tbody>';
+    combineTable.innerHTML = html;
+    combineFootnote.textContent = 'Showing first ' + previewRows.length.toLocaleString() + ' of ' + mergedRows.length.toLocaleString() +
+      ' merged rows, across ' + mergedHeaders.length + ' columns from ' + combineFiles.length + ' file' + (combineFiles.length===1?'':'s') + '.';
+    exportCombineBtn.style.display = 'inline-flex';
+  }
+
+  exportCombineBtn.addEventListener('click', () => {
+    if(!mergedRows.length) return;
+    const cleanRows = mergedRows.map(r => r.map(v => (v === '' || v === null || v === undefined) ? null : v));
+    const aoa = [mergedHeaders].concat(cleanRows);
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Merged');
+    XLSX.writeFile(wb, 'Merged_Files_' + new Date().toISOString().slice(0,10) + '.xlsx');
+  });
+
+  function showOverlay(msg){ overlayText.textContent = msg; overlay.classList.add('show'); }
+  function hideOverlay(){ overlay.classList.remove('show'); }
+
+  // Rack sections behave like an accordion: closed by default, and opening
+  // one closes whichever other section was open.
+  document.querySelectorAll('#rackPane > .rack-section > .rack-title').forEach(title => {
+    title.addEventListener('click', () => {
+      const section = title.parentElement;
+      const wasOpen = section.classList.contains('open');
+      document.querySelectorAll('#rackPane > .rack-section').forEach(s => s.classList.remove('open'));
+      if(!wasOpen) section.classList.add('open');
+    });
+  });
+
+  loadBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => {
+    const files = Array.from(e.target.files || []);
+    fileInput.value = '';
+    if(files.length) handleFiles(files);
+  });
+
+  ['dragenter','dragover'].forEach(evt => dropZone.addEventListener(evt, e => {
+    e.preventDefault(); dropZone.classList.add('drag');
+  }));
+  ['dragleave','drop'].forEach(evt => dropZone.addEventListener(evt, e => {
+    e.preventDefault(); dropZone.classList.remove('drag');
+  }));
+  dropZone.addEventListener('drop', e => {
+    const files = Array.from(e.dataTransfer.files || []);
+    if(files.length) handleFiles(files);
+  });
+
+  function handleFiles(files){
+    processFileQueue(files, 0);
+  }
+
+  function processFileQueue(files, index){
+    if(index >= files.length){ hideOverlay(); return; }
+    handleFile(files[index], () => processFileQueue(files, index + 1));
+  }
+
+  function handleFile(file, done){
+    showOverlay('Reading ' + file.name + '…');
+    const reader = new FileReader();
+    reader.onload = function(evt){
+      try{
+        const data = new Uint8Array(evt.target.result);
+        workbook = XLSX.read(data, {type:'array'});
+        const baseName = file.name.replace(/\.[^/.]+$/, '') || 'data';
+        startWorkspace(baseName, workbook);
+        populateSheetSelect();
+        loadSheet(workbook.SheetNames[0], done);
+      }catch(err){
+        hideOverlay();
+        alert('Could not read this file. Please check it is a valid .xlsx, .xls or .csv file.\n\n' + err.message);
+        if(done) done();
+      }
+    };
+    reader.onerror = function(){ hideOverlay(); alert('Could not read the file from disk.'); if(done) done(); };
+    reader.readAsArrayBuffer(file);
+  }
+
+  function populateSheetSelect(){
+    sheetSelect.innerHTML = '';
+    workbook.SheetNames.forEach(name => {
+      const opt = document.createElement('option');
+      opt.value = name; opt.textContent = name;
+      sheetSelect.appendChild(opt);
+    });
+    sheetSelect.style.display = workbook.SheetNames.length > 1 ? 'inline-flex' : 'none';
+  }
+  sheetSelect.addEventListener('change', () => loadSheet(sheetSelect.value));
+
+  // Reads a worksheet in small row-chunks via setTimeout so the tab never
+  // freezes, even on sheets with hundreds of thousands of rows.
+  // onProgress(rowsDoneSoFar, rowsTotal) is called between chunks.
+  // callback(headerRow, dataRows) is called once finished.
+  function readRowsChunked(ws, range, rowLimit, onProgress, callback){
+    const headerRowIdx = range.s.r;
+    const headerRangeStr = XLSX.utils.encode_range({
+      s:{r:headerRowIdx, c:range.s.c}, e:{r:headerRowIdx, c:range.e.c}
+    });
+    const headerAoa = XLSX.utils.sheet_to_json(ws, {header:1, range:headerRangeStr, defval:'', raw:false});
+    const headerRow = headerAoa[0] || [];
+
+    const dataStart = headerRowIdx + 1;
+    const dataEnd = rowLimit ? Math.min(range.e.r, dataStart + rowLimit - 1) : range.e.r;
+    const totalToRead = Math.max(0, dataEnd - dataStart + 1);
+
+    let cur = dataStart;
+    let acc = [];
+
+    function step(){
+      if(cur > dataEnd){ callback(headerRow, acc); return; }
+      const chunkEnd = Math.min(cur + CHUNK_SIZE - 1, dataEnd);
+      const rangeStr = XLSX.utils.encode_range({
+        s:{r:cur, c:range.s.c}, e:{r:chunkEnd, c:range.e.c}
+      });
+      const chunkAoa = XLSX.utils.sheet_to_json(ws, {header:1, range:rangeStr, defval:'', raw:false});
+      acc = acc.concat(chunkAoa);
+      onProgress(cur - dataStart + chunkAoa.length, totalToRead);
+      cur = chunkEnd + 1;
+      setTimeout(step, 0); // yield to the browser between chunks
+    }
+    step();
+  }
+
+  // Excel/export tools often leave a sheet's declared dimension (!ref) far
+  // larger than the data it actually contains — usually because formatting
+  // was applied to whole columns, or rows were deleted without resetting
+  // the "used range". Trusting that number causes us to treat a 210-row
+  // sheet as if it had a million rows. Instead, scan the cells that are
+  // actually populated and use the real extent.
+  function getEffectiveRange(ws, declaredRange){
+    const keys = Object.keys(ws);
+    let maxRow = declaredRange.s.r;
+    let maxCol = declaredRange.s.c;
+    let found = false;
+    for(let i=0;i<keys.length;i++){
+      const k = keys[i];
+      if(k.charCodeAt(0) === 33) continue; // skip '!ref', '!merges', etc.
+      const cell = ws[k];
+      if(!cell || cell.v === undefined || cell.v === null || cell.v === '') continue;
+      const addr = XLSX.utils.decode_cell(k);
+      if(addr.r > maxRow) maxRow = addr.r;
+      if(addr.c > maxCol) maxCol = addr.c;
+      found = true;
+    }
+    if(!found) return declaredRange;
+    return {s: declaredRange.s, e: {r: maxRow, c: Math.max(maxCol, declaredRange.s.c)}};
+  }
+
+  function loadSheet(sheetName, onComplete){
+    const ws = workbook.Sheets[sheetName];
+    if(!ws || !ws['!ref']){
+      alert('That sheet looks empty.');
+      if(onComplete) onComplete();
+      return;
+    }
+    const declaredRange = XLSX.utils.decode_range(ws['!ref']);
+    const range = getEffectiveRange(ws, declaredRange);
+    currentSheet = ws;
+    currentRange = range;
+    totalDataRows = Math.max(0, range.e.r - range.s.r);
+
+    const useLimit = totalDataRows > AUTO_FULL_THRESHOLD;
+    showOverlay('Loading sheet "' + sheetName + '"…');
+
+    readRowsChunked(ws, range, useLimit ? PREVIEW_LIMIT : null,
+      (done, total) => {
+        showOverlay('Loading sheet "' + sheetName + '"… ' + done.toLocaleString() + ' / ' + total.toLocaleString() + ' rows');
+      },
+      (headerRow, dataRows) => {
+        headers = headerRow.map((h,i) => (h === '' || h === null || h === undefined) ? ('Column ' + (i+1)) : String(h));
+        const seen = {};
+        headers = headers.map(h => {
+          if(seen[h] === undefined){ seen[h]=0; return h; }
+          seen[h]++; return h + ' (' + seen[h] + ')';
+        });
+        rows = dataRows;
+        isPreviewOnly = useLimit;
+
+        // Keep the previous keep/hide choice for any column with the same
+        // name; new columns default to kept.
+        const oldKeep = keep;
+        keep = {};
+        headers.forEach(h => { keep[h] = Object.prototype.hasOwnProperty.call(oldKeep, h) ? oldKeep[h] : false; });
+
+        selectedPins = new Set();
+
+        // Rules are column-name based, so a rule set built on one file
+        // keeps working automatically on the next file that has the same
+        // column names — no need to redo Normalize/Splice/Split each time.
+        // Only rules whose source column(s) are missing from this sheet get
+        // dropped.
+        merges = merges.filter(m => m.sources.every(s => headers.includes(s)));
+        normalizations = normalizations.filter(n => headers.includes(n.sourceColumn));
+        normDraftRules = [];
+        const availableForSplit = headers.concat(normalizations.map(n => n.outputName));
+        splits = splits.filter(s => availableForSplit.includes(s.sourceColumn));
+        splitDraftValues = [];
+        saveAllRules();
+
+        renderColumnRack();
+        restoreEditorDraft();
+        restoreFilenameDraft();
+        renderPreview();
+        rackPane.style.display = 'block';
+        previewArea.style.display = 'block';
+        dropZone.style.display = 'none';
+        rowBadge.style.display = 'inline-flex';
+        exportBtn.style.display = 'inline-flex';
+        saveRulesBtn.style.display = 'inline-flex';
+        loadRulesBtn.style.display = 'inline-flex';
+        saveDbRulesBtn.style.display = 'inline-flex';
+        loadDbRulesBtn.style.display = 'inline-flex';
+        exportFormat.style.display = 'inline-flex';
+        const activeWorkspace = workspaces.find(item => item.id === activeWorkspaceId);
+        if(activeWorkspace){
+          activeWorkspace.fileBaseName = fileBaseName;
+          activeWorkspace.totalDataRows = totalDataRows;
+        }
+        syncActiveWorkspace();
+        renderWorkspaceList();
+        rowBadgeText.textContent = totalDataRows.toLocaleString() + ' rows' + (isPreviewOnly ? ' (editing first ' + rows.length.toLocaleString() + ')' : '');
+
+        if(isPreviewOnly){
+          largeSheetText.textContent = 'This sheet has ' + totalDataRows.toLocaleString() + ' rows — showing the first ' + rows.length.toLocaleString() + ' here for fast editing. Exporting will still include all ' + totalDataRows.toLocaleString() + ' rows.';
+          largeSheetBanner.style.display = 'block';
+        } else {
+          largeSheetBanner.style.display = 'none';
+        }
+        hideOverlay();
+        if(onComplete) onComplete();
+      }
+    );
+  }
+
+  loadFullBtn.addEventListener('click', () => {
+    if(!currentSheet || !currentRange) return;
+    showOverlay('Loading full sheet…');
+    readRowsChunked(currentSheet, currentRange, null,
+      (done, total) => showOverlay('Loading full sheet… ' + done.toLocaleString() + ' / ' + total.toLocaleString() + ' rows'),
+      (headerRow, dataRows) => {
+        rows = dataRows;
+        isPreviewOnly = false;
+        largeSheetBanner.style.display = 'none';
+        rowBadgeText.textContent = rows.length.toLocaleString() + ' rows';
+        renderPreview();
+        hideOverlay();
+      }
+    );
+  });
+
+  // ---- Save / load a rule set (merges, normalizations, splits, keep-state) ----
+  // A page refresh wipes everything in memory — there's no server and this
+  // artifact is not allowed to use browser storage — so this lets you keep
+  // a copy of your setup as a small .json file and re-apply it in one click,
+  // instead of re-typing every rule.
+  saveRulesBtn.addEventListener('click', () => {
+    if(!headers.length){ alert('Load a sheet first.'); return; }
+    const config = {
+      savedFrom: fileBaseName,
+      headers: headers,
+      keep: keep,
+      merges: merges,
+      normalizations: normalizations,
+      splits: splits,
+      mergeCounter: mergeCounter,
+      normCounter: normCounter,
+      splitCounter: splitCounter
+    };
+    const blob = new Blob([JSON.stringify(config, null, 2)], {type:'application/json'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileBaseName + '_rules.json';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  });
+
+  loadRulesBtn.addEventListener('click', () => rulesFileInput.click());
+
+  saveDbRulesBtn.addEventListener('click', async () => {
+    if(!headers.length) return;
+    saveDbRulesBtn.disabled = true;
+    try{
+      const response = await fetch('/api/rules', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: fileBaseName + ' rules', sourceFile: fileBaseName, config: currentRuleConfig()})
+      });
+      if(!response.ok) throw new Error('Database save failed (' + response.status + ')');
+      alert('Rules saved to the application database.');
+    }catch(err){ alert('Could not save rules to the database.\n\n' + err.message); }
+    finally{ saveDbRulesBtn.disabled = false; }
+  });
+
+  loadDbRulesBtn.addEventListener('click', async () => {
+    if(!headers.length) return;
+    loadDbRulesBtn.disabled = true;
+    try{
+      const response = await fetch('/api/rules/latest?sourceFile=' + encodeURIComponent(fileBaseName));
+      if(response.status === 404){ alert('No database rules found for this file.'); return; }
+      if(!response.ok) throw new Error('Database load failed (' + response.status + ')');
+      const config = (await response.json()).config || {};
+      merges = (config.merges || []).filter(m => m.sources.every(s => headers.includes(s)));
+      normalizations = (config.normalizations || []).filter(n => headers.includes(n.sourceColumn));
+      const normOutputs = normalizations.map(n => n.outputName);
+      splits = (config.splits || []).filter(s => headers.includes(s.sourceColumn) || normOutputs.includes(s.sourceColumn));
+      Object.keys(config.keep || {}).forEach(h => { if(headers.includes(h)) keep[h] = config.keep[h]; });
+      filenameMappings = config.filenameMappings || [];
+      mergeCounter = config.mergeCounter || mergeCounter;
+      normCounter = config.normCounter || normCounter;
+      splitCounter = config.splitCounter || splitCounter;
+      fnCounter = config.fnCounter || fnCounter;
+      saveAllRules(); renderColumnRack(); renderPreview();
+      alert('Rules loaded from the application database.');
+    }catch(err){ alert('Could not load rules from the database.\n\n' + err.message); }
+    finally{ loadDbRulesBtn.disabled = false; }
+  });
+
+  rulesFileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if(!file) return;
+    const reader = new FileReader();
+    reader.onload = evt => {
+      let config;
+      try{ config = JSON.parse(evt.target.result); }
+      catch(err){ alert('That does not look like a rules file saved by this app.'); return; }
+
+      if(!headers.length){ alert('Load a spreadsheet first, then load the rules file.'); return; }
+
+      const missing = (config.headers || []).filter(h => !headers.includes(h));
+      if(missing.length){
+        const proceed = confirm(
+          'This rule set was saved from a sheet with different columns.\n' +
+          'Missing here: ' + missing.slice(0,6).join(', ') + (missing.length>6 ? '…' : '') + '\n\n' +
+          'Load it anyway? Rules referencing missing columns will just be skipped.'
+        );
+        if(!proceed) return;
+      }
+
+      // Only keep merges/normalizations/splits whose source columns still exist.
+      merges = (config.merges || []).filter(m => m.sources.every(s => headers.includes(s)));
+      normalizations = (config.normalizations || []).filter(n => headers.includes(n.sourceColumn));
+      const normOutputs = normalizations.map(n => n.outputName);
+      splits = (config.splits || []).filter(s => headers.includes(s.sourceColumn) || normOutputs.includes(s.sourceColumn));
+      Object.keys(config.keep || {}).forEach(h => { if(headers.includes(h)) keep[h] = config.keep[h]; });
+      mergeCounter = config.mergeCounter || mergeCounter;
+      normCounter = config.normCounter || normCounter;
+      splitCounter = config.splitCounter || splitCounter;
+
+      renderColumnRack();
+      renderPreview();
+      rulesFileInput.value = '';
+      saveAllRules();
+      alert('Rules loaded: ' + merges.length + ' splice(s), ' + normalizations.length + ' normalization(s), ' + splits.length + ' split(s).');
+    };
+    reader.readAsText(file);
+  });
+
+  function columnsConsumedByMerges(){
+    const consumed = new Set();
+    merges.forEach(m => { if(m.removeOriginals) m.sources.forEach(s => consumed.add(s)); });
+    splits.forEach(s => { if(s.removeOriginal) consumed.add(s.sourceColumn); });
+    normalizations.forEach(n => { if(n.removeOriginal) consumed.add(n.sourceColumn); });
+    return consumed;
+  }
+
+  function startRenameColumn(row, oldName){
+    const nameEl = row.querySelector('.col-name');
+    const editBtn = row.querySelector('.edit-name-btn');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'col-name-input';
+    input.value = oldName;
+    nameEl.replaceWith(input);
+    editBtn.style.display = 'none';
+    input.focus();
+    input.select();
+
+    let done = false;
+    function commit(){
+      if(done) return; done = true;
+      const newName = input.value.trim();
+      if(newName && newName !== oldName){
+        renameColumn(oldName, newName);
+      } else {
+        renderColumnRack(); // just re-render to restore normal view
+      }
+    }
+    input.addEventListener('keydown', e => {
+      if(e.key === 'Enter'){ e.preventDefault(); commit(); }
+      if(e.key === 'Escape'){ e.preventDefault(); done = true; renderColumnRack(); }
+    });
+    input.addEventListener('blur', commit);
+  }
+
+  // Renames a column everywhere it's referenced — headers, keep-state,
+  // selected pins, splices, normalizations and splits — so nothing silently
+  // breaks after the rename. Data itself doesn't need touching since rows
+  // are matched to headers by position, not by name.
+  function renameColumn(oldName, newName){
+    if(headers.includes(newName)){
+      alert('A column named "' + newName + '" already exists — pick a different name.');
+      renderColumnRack();
+      return;
+    }
+    const idx = headers.indexOf(oldName);
+    if(idx === -1){ renderColumnRack(); return; }
+    headers[idx] = newName;
+
+    if(Object.prototype.hasOwnProperty.call(keep, oldName)){
+      keep[newName] = keep[oldName];
+      delete keep[oldName];
+    }
+    if(selectedPins.has(oldName)){
+      selectedPins.delete(oldName);
+      selectedPins.add(newName);
+    }
+    merges.forEach(m => { m.sources = m.sources.map(s => s === oldName ? newName : s); });
+    normalizations.forEach(n => { if(n.sourceColumn === oldName) n.sourceColumn = newName; });
+    splits.forEach(s => { if(s.sourceColumn === oldName) s.sourceColumn = newName; });
+
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  }
+
+  function renderColumnRack(){
+    colList.innerHTML = '';
+    const consumed = columnsConsumedByMerges();
+    headers.forEach(h => {
+      const row = document.createElement('div');
+      row.className = 'col-row' + (consumed.has(h) ? ' merged-away' : '');
+
+      const pin = document.createElement('div');
+      pin.className = 'pin' + (selectedPins.has(h) ? ' selected' : '');
+      pin.title = 'Select for splicing';
+      pin.addEventListener('click', () => {
+        if(selectedPins.has(h)) selectedPins.delete(h); else selectedPins.add(h);
+        renderColumnRack();
+      });
+
+      const sw = document.createElement('div');
+      sw.className = 'switch' + (keep[h] ? ' on' : '');
+      sw.title = 'Keep this column in export';
+      sw.innerHTML = '<div class="knob"></div>';
+      sw.addEventListener('click', () => { keep[h] = !keep[h]; saveAllRules(); renderColumnRack(); renderPreview(); });
+
+      const name = document.createElement('div');
+      name.className = 'col-name';
+      name.textContent = h;
+      name.title = h;
+
+      const editBtn = document.createElement('button');
+      editBtn.className = 'edit-name-btn';
+      editBtn.innerHTML = '✎';
+      editBtn.title = 'Rename this column';
+      editBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        startRenameColumn(row, h);
+      });
+
+      row.appendChild(pin);
+      row.appendChild(sw);
+      row.appendChild(name);
+      row.appendChild(editBtn);
+      const relatedNorm = normalizations.filter(n => n.sourceColumn === h);
+      relatedNorm.forEach(n => {
+        const tag = document.createElement('div');
+        tag.className = 'col-tag';
+        tag.textContent = '→ ' + n.outputName;
+        row.appendChild(tag);
+      });
+      colList.appendChild(row);
+    });
+
+    selectedHint.textContent = selectedPins.size === 0
+      ? 'No pins selected yet.'
+      : selectedPins.size === 1
+        ? '1 pin selected — select at least one more to splice.'
+        : selectedPins.size + ' pins selected: ' + Array.from(selectedPins).join(' + ');
+
+    renderSpliceList();
+    populateNormSelect();
+    renderNormList();
+    populateSplitSelect();
+    renderSplitList();
+    renderMergeBuilder();
+  }
+
+  function populateNormSelect(){
+    const prev = normColumnSelect.value;
+    normColumnSelect.innerHTML = '';
+    headers.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h;
+      opt.textContent = h;
+      normColumnSelect.appendChild(opt);
+    });
+    if(headers.includes(prev)){
+      normColumnSelect.value = prev;
+    } else if(headers.length){
+      loadDraftForColumn(normColumnSelect.value);
+    }
+  }
+
+  // Loads an existing normalization for this source column into the editor
+  // if one exists, otherwise starts a blank draft with a suggested name.
+  function loadDraftForColumn(col){
+    const existing = normalizations.find(n => n.sourceColumn === col);
+    if(existing){
+      normDraftRules = existing.rules.map(r => ({...r}));
+      normCaseInsensitive.checked = existing.caseInsensitive;
+      normNewName.value = existing.outputName;
+      normFallback.value = existing.fallbackLabel || '';
+      normRemoveOriginal.checked = existing.removeOriginal;
+    } else {
+      normDraftRules = [];
+      normCaseInsensitive.checked = true;
+      normNewName.value = col ? ('Updated_' + col) : '';
+      normFallback.value = '';
+      normRemoveOriginal.checked = false;
+    }
+    renderDraftRules();
+    uncatCache = null; uncatList.innerHTML = ''; uncatSummary.textContent = '';
+  }
+  normColumnSelect.addEventListener('change', () => loadDraftForColumn(normColumnSelect.value));
+
+  addRuleBtn.addEventListener('click', () => {
+    const match = normMatch.value.trim();
+    const label = normLabel.value.trim();
+    if(!match || !label){ alert('Enter both a "starts with" value and what it should become.'); return; }
+    normDraftRules.push({match, label});
+    normMatch.value = ''; normLabel.value = '';
+    renderDraftRules();
+    renderUncatList(); // this value is now covered — drop it from the list
+    saveAllRules();
+  });
+
+  function renderDraftRules(){
+    ruleList.innerHTML = '';
+    normDraftRules.forEach((r, idx) => {
+      const row = document.createElement('div');
+      row.className = 'rule-row';
+      const text = document.createElement('span');
+      text.className = 'rule-text';
+      text.innerHTML = '"' + escapeHtml(r.match) + '…" → <b>' + escapeHtml(r.label) + '</b>';
+      const del = document.createElement('button');
+      del.className = 'unplug'; del.textContent = '×'; del.title = 'Remove this rule';
+      del.addEventListener('click', () => { normDraftRules.splice(idx, 1); renderDraftRules(); renderUncatList(); saveAllRules(); });
+      row.appendChild(text); row.appendChild(del);
+      ruleList.appendChild(row);
+    });
+  }
+
+  // Finds every distinct value in the source column that NONE of the
+  // current draft rules would catch, ranked by how many rows it affects —
+  // so instead of eyeballing hundreds of raw status strings, you only
+  // triage the handful of genuinely different patterns.
+  let uncatCache = []; // [{value, count}], recomputed on demand
+
+  function computeUncategorized(){
+    const col = normColumnSelect.value;
+    if(!col || !headers.includes(col)) return {counts:new Map(), col};
+    const hIndex = {}; headers.forEach((h,i) => hIndex[h]=i);
+    const colIdx = hIndex[col];
+    const freq = new Map();
+    rows.forEach(r => {
+      const v = String(r[colIdx] ?? '').trim();
+      if(v === '') return;
+      freq.set(v, (freq.get(v) || 0) + 1);
+    });
+    return {counts:freq, col};
+  }
+
+  findUncatBtn.addEventListener('click', () => {
+    uncatCache = null; // force full recompute (new source column or first run)
+    renderUncatList(true);
+  });
+
+  function renderUncatList(forceRecompute){
+    const col = normColumnSelect.value;
+    if(!col){ uncatList.innerHTML=''; uncatSummary.textContent=''; return; }
+    if(forceRecompute || !uncatCache){
+      const {counts} = computeUncategorized();
+      uncatCache = Array.from(counts.entries()).map(([value,count]) => ({value,count}));
+    }
+    if(!uncatCache.length){ uncatList.innerHTML=''; uncatSummary.textContent = ''; return; }
+
+    const remaining = uncatCache.filter(({value}) => {
+      const hay = normCaseInsensitive.checked ? value.toLowerCase() : value;
+      return !normDraftRules.some(r => {
+        const needle = normCaseInsensitive.checked ? r.match.toLowerCase() : r.match;
+        return hay.startsWith(needle);
+      });
+    }).sort((a,b) => b.count - a.count);
+
+    const totalRows = uncatCache.reduce((s,x)=>s+x.count, 0);
+    const remainingRows = remaining.reduce((s,x)=>s+x.count, 0);
+    uncatSummary.textContent = remaining.length + ' of ' + uncatCache.length + ' distinct values still uncategorized (' +
+      remainingRows.toLocaleString() + ' of ' + totalRows.toLocaleString() + ' rows). Showing the biggest first.';
+
+    uncatList.innerHTML = '';
+    remaining.slice(0, 40).forEach(({value,count}) => {
+      const row = document.createElement('div');
+      row.className = 'uncat-row';
+
+      const valRow = document.createElement('div');
+      valRow.className = 'valRow';
+      const val = document.createElement('span');
+      val.className = 'val'; val.textContent = value; val.title = value;
+      const cnt = document.createElement('span');
+      cnt.className = 'cnt'; cnt.textContent = count.toLocaleString() + ' rows';
+      valRow.appendChild(val); valRow.appendChild(cnt);
+
+      const inputRow = document.createElement('div');
+      inputRow.className = 'inputRow';
+      const input = document.createElement('input');
+      input.type = 'text'; input.placeholder = 'becomes… e.g. Failed';
+      const addBtn = document.createElement('button');
+      addBtn.textContent = 'Add';
+      addBtn.addEventListener('click', () => {
+        const label = input.value.trim();
+        if(!label){ input.focus(); return; }
+        normDraftRules.push({match:value, label});
+        renderDraftRules();
+        renderUncatList();
+      });
+      input.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); addBtn.click(); } });
+      inputRow.appendChild(input); inputRow.appendChild(addBtn);
+
+      row.appendChild(valRow); row.appendChild(inputRow);
+      uncatList.appendChild(row);
+    });
+    if(remaining.length > 40){
+      const note = document.createElement('p');
+      note.className = 'splice-note';
+      note.textContent = '+' + (remaining.length - 40) + ' more — categorize some of these to reveal the rest.';
+      uncatList.appendChild(note);
+    }
+  }
+
+  applyNormBtn.addEventListener('click', () => {
+    const col = normColumnSelect.value;
+    if(!col) return;
+    const outputName = normNewName.value.trim() || ('Updated_' + col);
+    if(normDraftRules.length === 0 && !normFallback.value.trim()){
+      alert('Add at least one rule (or a fallback value) before creating the column.');
+      return;
+    }
+    const existingIdx = normalizations.findIndex(n => n.sourceColumn === col);
+    const entry = {
+      id: existingIdx >= 0 ? normalizations[existingIdx].id : ('n' + (++normCounter)),
+      sourceColumn: col,
+      outputName: outputName,
+      rules: normDraftRules.map(r => ({...r})),
+      caseInsensitive: normCaseInsensitive.checked,
+      fallbackLabel: normFallback.value.trim(), // '' = keep original value when nothing matches
+      removeOriginal: normRemoveOriginal.checked
+    };
+    if(existingIdx >= 0) normalizations[existingIdx] = entry; else normalizations.push(entry);
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  });
+
+  function renderNormList(){
+    normList.innerHTML = '';
+    normalizations.forEach(n => {
+      const chip = document.createElement('div');
+      chip.className = 'splice-chip';
+      const fallbackText = n.fallbackLabel ? (', else → ' + n.fallbackLabel) : '';
+      chip.innerHTML = '<div class="info"><div class="name">' + escapeHtml(n.sourceColumn) + ' → ' + escapeHtml(n.outputName) + '</div>' +
+        '<div class="from">' + n.rules.length + ' rule' + (n.rules.length===1?'':'s') +
+        escapeHtml(fallbackText) + '</div></div>';
+      const btn = document.createElement('button');
+      btn.className = 'unplug'; btn.textContent = '×'; btn.title = 'Remove this normalization';
+      btn.addEventListener('click', () => {
+        normalizations = normalizations.filter(x => x.id !== n.id);
+        saveAllRules();
+        renderColumnRack(); renderPreview();
+      });
+      chip.appendChild(btn);
+      normList.appendChild(chip);
+    });
+  }
+
+  // Resolves the value for ANY column name the app knows about — an
+  // original header, or a name produced by a normalization — so merges
+  // and splits can reference normalized columns too.
+  function computeColumnValue(rowArr, hIndex, colName){
+    if(Object.prototype.hasOwnProperty.call(hIndex, colName)){
+      return rowArr[hIndex[colName]] ?? '';
+    }
+    const norm = normalizations.find(n => n.outputName === colName);
+    if(norm){
+      const raw = String(computeColumnValue(rowArr, hIndex, norm.sourceColumn) ?? '').trim();
+      if(raw === '') return ''; // don't fallback-label rows that had no data to begin with
+      for(const r of norm.rules){
+        const needle = norm.caseInsensitive ? r.match.toLowerCase() : r.match;
+        const hay = norm.caseInsensitive ? raw.toLowerCase() : raw;
+        if(hay.startsWith(needle)) return r.label;
+      }
+      return norm.fallbackLabel ? norm.fallbackLabel : raw;
+    }
+    return '';
+  }
+
+  function populateSplitSelect(){
+    const prev = splitColumnSelect.value;
+    splitColumnSelect.innerHTML = '';
+    const options = headers.concat(normalizations.map(n => n.outputName));
+    options.forEach(h => {
+      const opt = document.createElement('option');
+      opt.value = h;
+      opt.textContent = h + (splits.some(s => s.sourceColumn === h) ? '  ✓ split' : '');
+      splitColumnSelect.appendChild(opt);
+    });
+    if(options.includes(prev)) splitColumnSelect.value = prev;
+  }
+
+  detectValuesBtn.addEventListener('click', () => {
+    const col = splitColumnSelect.value;
+    if(!col) return;
+    const hIndex = {}; headers.forEach((h,i) => hIndex[h]=i);
+    const seen = new Map();
+    rows.forEach(r => {
+      const v = String(computeColumnValue(r, hIndex, col)).trim();
+      if(v !== '' && !seen.has(v)) seen.set(v, true);
+    });
+
+    // If this column already has a saved split, reuse the column names you
+    // gave it last time instead of resetting back to the raw value.
+    const existingSplit = splits.find(s => s.sourceColumn === col);
+    const savedNames = {};
+    if(existingSplit) existingSplit.mappings.forEach(m => { savedNames[m.value] = m.colName; });
+
+    if(seen.size === 0){
+      alert('No values found in that column (in the rows currently loaded).');
+      splitDraftValues = [];
+    } else if(seen.size > 30){
+      alert('That column has ' + seen.size + ' different values — Split bay works best for a handful of categories (like Success/Failed/In-Progress), not free-text columns. Showing the first 30.');
+      splitDraftValues = Array.from(seen.keys()).slice(0,30).map(v => ({value:v, colName: savedNames[v] || v}));
+    } else {
+      splitDraftValues = Array.from(seen.keys()).map(v => ({value:v, colName: savedNames[v] || v}));
+    }
+    renderSplitDraft();
+  });
+
+  function renderSplitDraft(){
+    splitDraftList.innerHTML = '';
+    splitDraftValues.forEach((d, idx) => {
+      const row = document.createElement('div');
+      row.className = 'split-row';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = d.include !== false;
+      cb.addEventListener('change', () => { d.include = cb.checked; });
+      const input = document.createElement('input');
+      input.type = 'text'; input.value = d.colName;
+      input.addEventListener('input', () => { d.colName = input.value; });
+      const from = document.createElement('span');
+      from.className = 'from'; from.textContent = 'from: ' + d.value;
+      row.appendChild(cb); row.appendChild(input); row.appendChild(from);
+      splitDraftList.appendChild(row);
+      if(d.include === undefined) d.include = true;
+    });
+  }
+
+  applySplitBtn.addEventListener('click', () => {
+    const col = splitColumnSelect.value;
+    if(!col) return;
+    const chosen = splitDraftValues.filter(d => d.include !== false && d.colName.trim() !== '');
+    if(chosen.length === 0){
+      alert('Detect values first, then keep at least one checked with a column name.');
+      return;
+    }
+    splits = splits.filter(s => s.sourceColumn !== col); // replace any existing split on this column
+    const mappings = chosen.map(d => ({value:d.value, colName:d.colName.trim()}));
+    rememberSplitMappings(col, mappings);
+    splits.push({
+      id: 's' + (++splitCounter),
+      sourceColumn: col,
+      mappings,
+      removeOriginal: splitRemoveOriginal.checked
+    });
+    splitDraftValues = [];
+    splitDraftList.innerHTML = '';
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  });
+
+  function renderSplitList(){
+    splitList.innerHTML = '';
+    splits.forEach(s => {
+      const chip = document.createElement('div');
+      chip.className = 'splice-chip';
+      chip.innerHTML = '<div class="info"><div class="name">' + escapeHtml(s.sourceColumn) + ' → ' + s.mappings.length + ' columns</div>' +
+        '<div class="from">' + escapeHtml(s.mappings.map(m => m.colName).join(', ')) + '</div></div>';
+      const btn = document.createElement('button');
+      btn.className = 'unplug'; btn.textContent = '×'; btn.title = 'Remove this split';
+      btn.addEventListener('click', () => {
+        splits = splits.filter(x => x.id !== s.id);
+        saveAllRules();
+        renderColumnRack(); renderPreview();
+      });
+      chip.appendChild(btn);
+      splitList.appendChild(chip);
+    });
+  }
+
+  function resolveFilenamePart(idx){
+    const i = idx >= 0 ? idx : filenameParts.length + idx;
+    return (i >= 0 && i < filenameParts.length) ? filenameParts[i] : '';
+  }
+
+  function renderFilenameParts(){
+    filenameCustomer.value = mergeCustomer || '';
+    filenameChannel.value = mergeChannel || '';
+  }
+
+  function renderFnMappingList(){
+    fnMappingList.innerHTML = '';
+    filenameMappings.forEach(m => {
+      const chip = document.createElement('div');
+      chip.className = 'splice-chip';
+      const currentVal = filenameParts.length ? resolveFilenamePart(m.partIndex) : '';
+      chip.innerHTML = '<div class="info"><div class="name">' + escapeHtml(m.columnName) + '</div>' +
+        '<div class="from">position ' + m.partIndex + (currentVal ? (' → currently "' + escapeHtml(currentVal) + '"') : ' → not found in this file') + '</div></div>';
+      const btn = document.createElement('button');
+      btn.className = 'unplug'; btn.textContent = '×'; btn.title = 'Remove this mapping';
+      btn.addEventListener('click', () => {
+        filenameMappings = filenameMappings.filter(x => x.id !== m.id);
+        saveAllRules();
+        renderFnMappingList(); renderPreview();
+      });
+      chip.appendChild(btn);
+      fnMappingList.appendChild(chip);
+    });
+  }
+
+
+  function renderSpliceList(){
+    spliceList.innerHTML = '';
+    merges.forEach(m => {
+      const chip = document.createElement('div');
+      chip.className = 'splice-chip';
+      chip.innerHTML = '<div class="info"><div class="name">' + escapeHtml(m.name) + '</div>' +
+        '<div class="from">' + escapeHtml(m.sources.join(' + ')) + '</div></div>';
+      const btn = document.createElement('button');
+      btn.className = 'unplug'; btn.textContent = '×'; btn.title = 'Remove this splice';
+      btn.addEventListener('click', () => {
+        merges = merges.filter(x => x.id !== m.id);
+        saveAllRules();
+        renderColumnRack(); renderPreview();
+      });
+      chip.appendChild(btn);
+      spliceList.appendChild(chip);
+    });
+  }
+
+  spliceBtn.addEventListener('click', () => {
+    if(selectedPins.size < 2){
+      alert('Select at least 2 columns (click their pins) before splicing.');
+      return;
+    }
+    const name = mergeName.value.trim() || Array.from(selectedPins).join('_') + '_merged';
+    merges.push({
+      id: 'm' + (++mergeCounter),
+      name: name,
+      sources: Array.from(selectedPins),
+      sep: mergeSep.value,
+      removeOriginals: removeOriginals.checked
+    });
+    selectedPins = new Set();
+    mergeName.value = '';
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  });
+
+  function finalColumns(){
+    const consumed = columnsConsumedByMerges();
+    const cols = [];
+    headers.forEach(h => { if(keep[h] && !consumed.has(h)) cols.push({key:h, label:h, merged:false, isDate:/date$/i.test(h.trim())}); });
+    merges.forEach(m => cols.push({key:'__merge_'+m.id, label:m.name, merged:true, merge:m}));
+    normalizations.forEach(n => cols.push({key:n.outputName, label:n.outputName, isNorm:true, isDate:/date$/i.test(n.outputName.trim())}));
+    getEffectiveSplitEntries().forEach(s => s.mappings.forEach((m, i) => {
+      cols.push({key:'__split_'+s.id+'_'+i, label:m.colName, split:true, splitSource:s.sourceColumn, splitValue:m.value});
+    }));
+    filenameMappings.forEach(m => cols.push({key:'__fn_'+m.id, label:m.columnName, isFilenameCol:true, partIndex:m.partIndex}));
+    return cols;
+  }
+
+  function editOutputColumn(column, columnIndex){
+    const header = previewTable.querySelectorAll('thead th')[columnIndex];
+    if(!header) return;
+    const head = header.querySelector('.table-head');
+    const label = head.querySelector('span');
+    const actions = head.querySelector('.head-actions');
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.className = 'col-name-input';
+    input.value = column.label;
+    label.replaceWith(input);
+    actions.innerHTML = '<button class="head-action" data-save-name title="Save column name">Save</button><button class="head-action delete" data-cancel-name title="Cancel edit">Cancel</button>';
+    input.focus();
+    input.select();
+    const cancel = () => renderPreview();
+    const save = () => renameOutputColumn(column, input.value.trim());
+    actions.querySelector('[data-save-name]').addEventListener('click', save);
+    actions.querySelector('[data-cancel-name]').addEventListener('click', cancel);
+    input.addEventListener('keydown', event => {
+      if(event.key === 'Enter') save();
+      if(event.key === 'Escape') cancel();
+    });
+  }
+
+  function renameOutputColumn(column, name){
+    if(!name || name === column.label) return renderPreview();
+    if(headers.includes(name) || finalColumns().some(item => item !== column && item.label === name)){
+      alert('A column with that name already exists.');
+      return;
+    }
+    if(column.merged) column.merge.name = name;
+    else if(column.isNorm){
+      const normalization = normalizations.find(item => item.outputName === column.key);
+      if(normalization){
+        const oldName = normalization.outputName;
+        normalization.outputName = name;
+        if(splitCatalog[oldName]){
+          splitCatalog[name] = splitCatalog[oldName];
+          delete splitCatalog[oldName];
+        }
+      }
+      splits.forEach(split => { if(split.sourceColumn === column.key) split.sourceColumn = name; });
+    } else if(column.split){
+      const split = getEffectiveSplitEntries().find(item => item.sourceColumn === column.splitSource);
+      const mapping = split && split.mappings.find(item => item.value === column.splitValue);
+      if(mapping) mapping.colName = name;
+      if(splitCatalog[column.splitSource]){
+        const catalogMapping = splitCatalog[column.splitSource].find(item => item.value === column.splitValue);
+        if(catalogMapping) catalogMapping.colName = name;
+      }
+    } else if(column.isFilenameCol){
+      const mapping = filenameMappings.find(item => item.id === column.key.replace('__fn_', ''));
+      if(mapping) mapping.columnName = name;
+    } else renameColumn(column.key, name);
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  }
+
+  function deleteOutputColumn(column){
+    if(!confirm('Delete "' + column.label + '" from the output?')) return;
+    if(column.merged) merges = merges.filter(item => item.id !== column.merge.id);
+    else if(column.isNorm) normalizations = normalizations.filter(item => item.outputName !== column.key);
+    else if(column.split){
+      splits.forEach(split => {
+        if(split.sourceColumn === column.splitSource) split.mappings = split.mappings.filter(item => item.value !== column.splitValue);
+      });
+      if(splitCatalog[column.splitSource]) splitCatalog[column.splitSource] = splitCatalog[column.splitSource].filter(item => item.value !== column.splitValue);
+      splits = splits.filter(split => split.mappings.length);
+    } else if(column.isFilenameCol) filenameMappings = filenameMappings.filter(item => '__fn_' + item.id !== column.key);
+    else keep[column.key] = false;
+    saveAllRules();
+    renderColumnRack();
+    renderPreview();
+  }
+
+  function buildRow(rowArr, cols){
+    const hIndex = {}; headers.forEach((h,i) => hIndex[h]=i);
+    const getVal = colName => computeColumnValue(rowArr, hIndex, colName);
+    return cols.map(c => {
+      if(c.isFilenameCol) return resolveFilenamePart(c.partIndex);
+      if(c.split){
+        const v = String(getVal(c.splitSource)).trim();
+        return v.toLowerCase() === String(c.splitValue).trim().toLowerCase() ? v : null;
+      }
+      if(!c.merged){
+        const value = getVal(c.key);
+        return c.isDate ? formatDateValue(value) : value;
+      }
+      return mergeTextValues(c.merge.sources.map(s => getVal(s)), c.merge.sep);
+    });
+  }
+
+  function formatDateValue(value){
+    if(value === null || value === undefined || String(value).trim() === '') return value;
+    let year, month, day;
+    const raw = String(value).trim();
+    let match = raw.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if(match){
+      year = Number(match[1]); month = Number(match[2]); day = Number(match[3]);
+    } else {
+      match = raw.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})$/);
+      if(match){
+        month = Number(match[1]); day = Number(match[2]); year = Number(match[3]);
+        if(year < 100) year += year >= 70 ? 1900 : 2000;
+      } else if(value instanceof Date && !Number.isNaN(value.getTime())){
+        year = value.getFullYear(); month = value.getMonth() + 1; day = value.getDate();
+      } else {
+        const parsed = new Date(raw);
+        if(Number.isNaN(parsed.getTime())) return value;
+        year = parsed.getFullYear(); month = parsed.getMonth() + 1; day = parsed.getDate();
+      }
+    }
+    const validated = new Date(year, month - 1, day);
+    if(validated.getFullYear() !== year || validated.getMonth() !== month - 1 || validated.getDate() !== day) return value;
+    return String(month).padStart(2,'0') + '/' + String(day).padStart(2,'0') + '/' + String(year).padStart(4,'0');
+  }
+
+  function setWorkspaceState(workspace){
+    ({workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter} = workspace);
+    mergeCustomer = workspace.mergeCustomer || '';
+    mergeChannel = workspace.mergeChannel || '';
+    if(!filenameParts || !filenameParts.length) filenameParts = String(fileBaseName || '').split('_').map(s => s.trim()).filter(s => s !== '');
+  }
+
+  function mergeTextValues(values, separator){
+    let result = '';
+    values.map(value => String(value ?? '').trim()).filter(Boolean).forEach(value => {
+      if(!result){ result = value; return; }
+      const currentLower = result.toLowerCase();
+      const valueLower = value.toLowerCase();
+      if(currentLower === valueLower || currentLower.startsWith(valueLower + ' ')) return;
+      if(valueLower.startsWith(currentLower + ' ')){ result = value; return; }
+
+      const currentWords = result.split(/\s+/);
+      const nextWords = value.split(/\s+/);
+      let overlap = 0;
+      const maxOverlap = Math.min(currentWords.length, nextWords.length);
+      for(let count = 1; count <= maxOverlap; count++){
+        const currentTail = currentWords.slice(-count).join(' ').toLowerCase();
+        const nextHead = nextWords.slice(0, count).join(' ').toLowerCase();
+        if(currentTail === nextHead) overlap = count;
+      }
+      const remaining = nextWords.slice(overlap).join(' ');
+      if(remaining) result += separator + remaining;
+    });
+    return result;
+  }
+  function dateKey(value){
+    if(value === null || value === undefined || String(value).trim() === '') return '';
+    const raw = String(value).trim();
+    let parsed = null;
+    let match = raw.match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{2,4})$/);
+    if(match){
+      let year = Number(match[3]);
+      if(year < 100) year += year >= 70 ? 1900 : 2000;
+      parsed = new Date(year, Number(match[1]) - 1, Number(match[2]));
+    } else if(/^\d{4}-\d{2}-\d{2}/.test(raw)) {
+      parsed = new Date(raw.slice(0,10) + 'T00:00:00');
+    } else {
+      parsed = new Date(raw);
+    }
+    if(!parsed || Number.isNaN(parsed.getTime())) return '';
+    return parsed.getFullYear() + '-' + String(parsed.getMonth() + 1).padStart(2,'0') + '-' + String(parsed.getDate()).padStart(2,'0');
+  }
+
+  function shouldIncludeMergeRow(value){
+    if(mergeDateMode.value === 'all') return true;
+    const now = new Date();
+    const localToday = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0');
+    const target = mergeDateMode.value === 'custom' ? mergeDateValue.value : localToday;
+    return dateKey(value) === target;
+  }
+
+  mergeSelectedBtn.addEventListener('click', () => {
+    syncActiveWorkspace();
+    const selectedWorkspaces = workspaces;
+    if(selectedWorkspaces.length < 1){
+      alert('Load at least one file before merging.');
+      return;
+    }
+    const outputLabels = STANDARD_MERGE_COLUMNS.map(column => column.label);
+
+    const savedState = {workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter};
+    const mergedRows = [];
+    showOverlay('Preparing merged workbook…');
+
+    function processWorkspace(index){
+      if(index >= selectedWorkspaces.length){
+        ({workbook, headers, rows, keep, selectedPins, merges, mergeCounter, currentSheet, currentRange, isPreviewOnly, totalDataRows, normalizations, normDraftRules, normCounter, fileBaseName, splits, splitDraftValues, splitCounter, filenameParts, filenameMappings, fnCounter} = savedState);
+        showOverlay('Creating workbook with ' + mergedRows.length.toLocaleString() + ' merged rows…');
+        try{
+          const aoa = [outputLabels, ...mergedRows];
+          const ws = XLSX.utils.aoa_to_sheet(aoa);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'Merged');
+          showOverlay('Starting Excel download…');
+          XLSX.writeFile(wb, 'Selected_Merged_' + new Date().toISOString().slice(0,10) + '.xlsx');
+        }catch(err){
+          alert('Could not create the merged workbook.\n\n' + err.message);
+        }finally{
+          hideOverlay();
+        }
+        return;
+      }
+      const workspace = selectedWorkspaces[index];
+      setWorkspaceState(workspace);
+      const sourceColumns = addMergeFilenameFallbacks(finalColumns());
+      const standardColumns = STANDARD_MERGE_COLUMNS.map(standard => ({
+        standard,
+        column: findStandardColumn(sourceColumns, standard),
+        columnIndex: -1
+      }));
+      standardColumns.forEach(item => { item.columnIndex = item.column ? sourceColumns.indexOf(item.column) : -1; });
+      const appendRows = sourceRows => {
+        function processChunk(startIndex){
+          const endIndex = Math.min(startIndex + CHUNK_SIZE, sourceRows.length);
+          for(let rowIndex = startIndex; rowIndex < endIndex; rowIndex++){
+            const sourceRow = sourceRows[rowIndex];
+            const built = buildRow(sourceRow, sourceColumns);
+            if(mergeDateMode.value !== 'all'){
+              const dateIndex = standardColumns[0].columnIndex;
+              const dateValue = dateIndex >= 0 ? built[dateIndex] : '';
+              if(!shouldIncludeMergeRow(dateValue)) continue;
+            }
+            mergedRows.push(standardColumns.map(item => {
+              if(item.standard.label === 'Customer' && workspace.mergeCustomer) return workspace.mergeCustomer;
+              if(item.standard.label === 'Channel' && workspace.mergeChannel) return workspace.mergeChannel;
+              if(item.columnIndex < 0) return null;
+              const value = built[item.columnIndex];
+              return value === '' || value === undefined ? null : value;
+            }));
+          }
+          showOverlay('Merging ' + workspace.fileBaseName + '… ' + endIndex.toLocaleString() + ' / ' + sourceRows.length.toLocaleString() + ' rows');
+          if(endIndex < sourceRows.length) setTimeout(() => processChunk(endIndex), 0);
+          else processWorkspace(index + 1);
+        }
+        processChunk(0);
+      };
+      if(workspace.isPreviewOnly && workspace.currentSheet && workspace.currentRange){
+        readRowsChunked(workspace.currentSheet, workspace.currentRange, null,
+          (done, total) => showOverlay('Merging ' + workspace.fileBaseName + '… ' + done.toLocaleString() + ' / ' + total.toLocaleString() + ' rows'),
+          (headerRow, allRows) => appendRows(allRows)
+        );
+      } else appendRows(workspace.rows || []);
+    }
+    processWorkspace(0);
+  });
+
+
+
+
+  function renderPreview(){
+    const cols = finalColumns();
+    colCountText.textContent = cols.length + ' column' + (cols.length===1?'':'s') + ' kept';
+    const previewRows = rows.slice(0, 60);
+
+    let html = '<thead><tr>';
+    cols.forEach((c, index) => {
+      html += '<th class="' + ((c.merged||c.split)?'merged-col':'') + '"><div class="table-head"><span>' + escapeHtml(c.label) + '</span><span class="head-actions">' +
+        '<button class="head-action" data-edit-column="' + index + '" title="Edit column">Edit</button>' +
+        '<button class="head-action delete" data-delete-column="' + index + '" title="Delete column">Del</button>' +
+        '</span></div></th>';
+    });
+    html += '</tr></thead><tbody>';
+    previewRows.forEach(r => {
+      const built = buildRow(r, cols);
+      html += '<tr>' + built.map(v => '<td>' + escapeHtml(String(v ?? '')) + '</td>').join('') + '</tr>';
+    });
+    html += '</tbody>';
+    previewTable.innerHTML = html;
+    previewTable.querySelectorAll('[data-edit-column]').forEach(button => {
+      button.addEventListener('click', () => editOutputColumn(cols[Number(button.dataset.editColumn)], Number(button.dataset.editColumn)));
+    });
+    previewTable.querySelectorAll('[data-delete-column]').forEach(button => {
+      button.addEventListener('click', () => deleteOutputColumn(cols[Number(button.dataset.deleteColumn)]));
+    });
+    previewFootnote.textContent = 'Showing first ' + previewRows.length.toLocaleString() + ' of ' + rows.length.toLocaleString() + ' rows. Export includes every row.';
+  }
+
+  function escapeHtml(s){
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function writeOutputFile(sourceRows){
+    showOverlay('Building your cleaned file…');
+    setTimeout(() => {
+      const cols = finalColumns();
+      const outHeader = cols.map(c => c.label);
+      // '' would still create a real (empty-string) cell in Excel, which
+      // COUNTA() counts as non-blank — use null so the cell is genuinely
+      // empty and formulas like COUNTA/COUNTBLANK behave as expected.
+      const outRows = sourceRows.map(r => buildRow(r, cols).map(v => (v === '' || v === null || v === undefined) ? null : v));
+      const outAoa = [outHeader, ...outRows];
+
+      const fmt = exportFormat.value;
+      const wsOut = XLSX.utils.aoa_to_sheet(outAoa);
+      const wbOut = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wbOut, wsOut, 'Cleaned');
+
+      const outName = fileBaseName + '_cleaned';
+      if(fmt === 'xlsx'){
+        XLSX.writeFile(wbOut, outName + '.xlsx');
+      } else {
+        const csv = XLSX.utils.sheet_to_csv(wsOut);
+        const blob = new Blob([csv], {type:'text/csv;charset=utf-8;'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = outName + '.csv';
+        document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      }
+      hideOverlay();
+    }, 30);
+  }
+
+
+  exportBtn.addEventListener('click', () => {
+    if(!headers.length) return;
+    if(isPreviewOnly && currentSheet && currentRange){
+      // Only a preview was loaded (huge sheet) — re-read every row, in
+      // chunks, before writing the export so nothing gets left out.
+      showOverlay('Reading full sheet for export…');
+      readRowsChunked(currentSheet, currentRange, null,
+        (done, total) => showOverlay('Reading full sheet for export… ' + done.toLocaleString() + ' / ' + total.toLocaleString() + ' rows'),
+        (headerRow, allRows) => writeOutputFile(allRows)
+      );
+    } else {
+      writeOutputFile(rows);
+    }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,105 @@
+{
+  "savedFrom": "D&H_BBY_Master_List",
+  "headers": [
+    "Request ID",
+    "Request Date",
+    "Manufacturer Name or Distributor Name",
+    "Manufacturer Part Number or Distributor SKU",
+    "Destination_Identifier_SKU",
+    "UPC (12 digit)",
+    "Item Status",
+    "Status",
+    "Final Status",
+    "SKU age in days",
+    "Comments",
+    "Vendor Request Date",
+    "Vendor contact",
+    "SYN Tickets",
+    "Resource",
+    "JIRA",
+    "Resource Name"
+  ],
+  "keep": {
+    "Request ID": false,
+    "Request Date": true,
+    "Manufacturer Name or Distributor Name": false,
+    "Manufacturer Part Number or Distributor SKU": false,
+    "Destination_Identifier_SKU": false,
+    "UPC (12 digit)": false,
+    "Item Status": false,
+    "Final Status": false,
+    "SKU age in days": false,
+    "Comments": false,
+    "Vendor Request Date": false,
+    "Vendor contact": false,
+    "SYN Tickets": false,
+    "Resource": false,
+    "JIRA": false,
+    "Resource Name": false,
+    "Status": true
+  },
+  "merges": [
+    {
+      "id": "m5",
+      "name": "Employee Name",
+      "sources": [
+        "Resource",
+        "Resource Name"
+      ],
+      "sep": " ",
+      "removeOriginals": true
+    }
+  ],
+  "normalizations": [
+    {
+      "id": "n8",
+      "sourceColumn": "Status",
+      "outputName": "Updated_Status",
+      "rules": [
+        {
+          "match": "Success",
+          "label": "Success"
+        },
+        {
+          "match": "In-progress",
+          "label": "In-progress"
+        },
+        {
+          "match": "Cancelled",
+          "label": "Failed"
+        },
+        {
+          "match": "SKU not part of D&H active list",
+          "label": "Failed"
+        }
+      ],
+      "caseInsensitive": true,
+      "fallbackLabel": "",
+      "removeOriginal": false
+    }
+  ],
+  "splits": [
+    {
+      "id": "s18",
+      "sourceColumn": "Updated_Status",
+      "mappings": [
+        {
+          "value": "Success",
+          "colName": "Success Count"
+        },
+        {
+          "value": "Failed",
+          "colName": "Failed Count"
+        },
+        {
+          "value": "In-progress",
+          "colName": "In-progress Count"
+        }
+      ],
+      "removeOriginal": true
+    }
+  ],
+  "mergeCounter": 5,
+  "normCounter": 8,
+  "splitCounter": 18
+}

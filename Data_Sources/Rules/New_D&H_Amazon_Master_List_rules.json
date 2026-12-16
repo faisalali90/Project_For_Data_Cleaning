@@ -1,0 +1,130 @@
+{
+  "savedFrom": "New_D&H_Amazon_Master_List",
+  "headers": [
+    "Request ID",
+    "Request Date",
+    "Manufacturer/Distributor Name",
+    "Distributor SKU",
+    "Manufacturer Part Number",
+    "external_product_id value",
+    "DAR1B",
+    "DHCX9",
+    "Status",
+    "ASIN Returned",
+    "PID",
+    "SKU age in days",
+    "Comment",
+    "SYN Tickets",
+    "Employee Name"
+  ],
+  "keep": {
+    "Request ID": false,
+    "Request Date": true,
+    "Manufacturer/Distributor Name": false,
+    "Distributor SKU": false,
+    "Manufacturer Part Number": false,
+    "external_product_id value": false,
+    "DAR1B": false,
+    "DHCX9": false,
+    "Status": true,
+    "ASIN Returned": false,
+    "PID": false,
+    "SKU age in days": false,
+    "Comment": false,
+    "SYN Tickets": false,
+    "Employee Name": true
+  },
+  "merges": [],
+  "normalizations": [
+    {
+      "id": "n6",
+      "sourceColumn": "Status",
+      "outputName": "Updated_Status",
+      "rules": [
+        {
+          "match": "Success",
+          "label": "Success"
+        },
+        {
+          "match": "Failed",
+          "label": "Failed"
+        },
+        {
+          "match": "In-progress",
+          "label": "In-progress"
+        },
+        {
+          "match": "Image/High-res image not available on MFG sources",
+          "label": "Failed"
+        },
+        {
+          "match": "Image is less than 500*500 px.",
+          "label": "Failed"
+        },
+        {
+          "match": "Mpn_is_a_model",
+          "label": "Failed"
+        },
+        {
+          "match": "DO NOT SUBMIT - Already requested in previous request/Aged/Cancelled/manually attempted",
+          "label": "Failed"
+        },
+        {
+          "match": "Out-of-scope",
+          "label": "Failed"
+        },
+        {
+          "match": "MANUFACTURER_ISSUE",
+          "label": "Failed"
+        },
+        {
+          "match": "Data_not_found",
+          "label": "Failed"
+        },
+        {
+          "match": "Data not available on MFG sources",
+          "label": "Failed"
+        },
+        {
+          "match": "Part Number Issue.",
+          "label": "Failed"
+        },
+        {
+          "match": "Target mapping missing",
+          "label": "Failed"
+        },
+        {
+          "match": "Part_number_issue",
+          "label": "Failed"
+        }
+      ],
+      "caseInsensitive": true,
+      "fallbackLabel": "",
+      "removeOriginal": false
+    }
+  ],
+  "splits": [
+    {
+      "id": "s16",
+      "sourceColumn": "Updated_Status",
+      "mappings": [
+        {
+          "value": "Failed",
+          "colName": "Failed Count"
+        },
+        {
+          "value": "Success",
+          "colName": "Success Count"
+        },
+        {
+          "value": "In-progress",
+          "colName": "In-progress Count"
+        }
+      ],
+      "removeOriginal": true
+    }
+  ],
+  "mergeCounter": 4,
+  "normCounter": 6,
+  "splitCounter": 16
+}

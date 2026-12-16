@@ -1,0 +1,96 @@
+{
+  "savedFrom": "Acer_EU_Amazon_Master_List",
+  "headers": [
+    "Request ID",
+    "Request Date",
+    "Manufacturer/Distributor Name",
+    "Distributor SKU",
+    "Manufacturer Part Number",
+    "external_product_id",
+    "Status",
+    "ASIN Returned",
+    "Type",
+    "PID",
+    "SKU age in days",
+    "Comment",
+    "SYN Tickets",
+    "Resource",
+    "JIRA",
+    "Employee Name"
+  ],
+  "keep": {
+    "Request ID": false,
+    "Request Date": true,
+    "Manufacturer/Distributor Name": false,
+    "Distributor SKU": false,
+    "Manufacturer Part Number": false,
+    "external_product_id": false,
+    "Status": true,
+    "ASIN Returned": false,
+    "Type": false,
+    "PID": false,
+    "SKU age in days": false,
+    "Comment": false,
+    "SYN Tickets": false,
+    "Resource": false,
+    "JIRA": false,
+    "Employee Name": true
+  },
+  "merges": [],
+  "normalizations": [
+    {
+      "id": "n5",
+      "sourceColumn": "Status",
+      "outputName": "Updated_Status",
+      "rules": [
+        {
+          "match": "Success",
+          "label": "Success"
+        },
+        {
+          "match": "Failed (Amazon end Issue)",
+          "label": "Failed"
+        },
+        {
+          "match": "Failed (missing vendor attribute data)",
+          "label": "Failed"
+        },
+        {
+          "match": "Wait until confirmation",
+          "label": "Failed"
+        },
+        {
+          "match": "Failed (ProductType Mismatch)",
+          "label": "Failed"
+        },
+        {
+          "match": "DO NOT SUBMIT",
+          "label": "Failed"
+        }
+      ],
+      "caseInsensitive": true,
+      "fallbackLabel": "",
+      "removeOriginal": false
+    }
+  ],
+  "splits": [
+    {
+      "id": "s14",
+      "sourceColumn": "Updated_Status",
+      "mappings": [
+        {
+          "value": "Success",
+          "colName": "Success Count"
+        },
+        {
+          "value": "Failed",
+          "colName": "Failed Count"
+        }
+      ],
+      "removeOriginal": true
+    }
+  ],
+  "mergeCounter": 4,
+  "normCounter": 5,
+  "splitCounter": 14
+}

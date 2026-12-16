@@ -1,0 +1,20 @@
+Column Rack Studio - Windows setup
+
+1. Install Node.js 22.13 or newer on this PC: https://nodejs.org/
+2. Keep this whole folder together, then double-click Start_Column_Rack_Studio.bat.
+3. The first run installs the app dependencies and opens the app in your browser.
+
+The launcher adds the app to this Windows account's Startup folder. After the
+first run, the server starts when you sign in to Windows, so you can open or
+refresh http://localhost:3000/ without starting it manually. A minimized
+server window must remain open while you use the app.
+
+The server runs in the background, so you can close the launcher window or
+browser without stopping it. It starts again automatically when you sign in to
+Windows. localhost refers to the PC running the browser, not another PC.
+
+To create a ZIP backup or portable copy of this project, double-click
+Create_Project_Zip.bat. The ZIP is saved next to this folder and includes saved
+database rules, but skips runtime logs, installed dependencies, and old ZIPs.
+Each person needs their own copy of this folder and must run the launcher once
+on their PC. Saved database rules are stored in this folder's data directory.

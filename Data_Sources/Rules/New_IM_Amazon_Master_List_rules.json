@@ -1,0 +1,90 @@
+{
+  "savedFrom": "New_IM_Amazon_Master_List",
+  "headers": [
+    "Request ID",
+    "Request Date",
+    "Distributor Name",
+    "DistributorSKU",
+    "Distributor SKU+VC",
+    "INGB9",
+    "IO3HC",
+    "HH6J6",
+    "Class Code",
+    "UPC",
+    "Manufacturer",
+    "Part Number",
+    "Status",
+    "High-level Status",
+    "ASIN Returned",
+    "Comment",
+    "SKU age in days",
+    "JIRA",
+    "Employee Name"
+  ],
+  "keep": {
+    "Request ID": false,
+    "Request Date": true,
+    "Distributor Name": false,
+    "DistributorSKU": false,
+    "Distributor SKU+VC": false,
+    "INGB9": false,
+    "IO3HC": false,
+    "HH6J6": false,
+    "Class Code": false,
+    "UPC": false,
+    "Manufacturer": false,
+    "Part Number": false,
+    "Status": true,
+    "High-level Status": false,
+    "ASIN Returned": false,
+    "Comment": false,
+    "SKU age in days": false,
+    "JIRA": false,
+    "Employee Name": true
+  },
+  "merges": [],
+  "normalizations": [
+    {
+      "id": "n9",
+      "sourceColumn": "Status",
+      "outputName": "Updated_Status",
+      "rules": [
+        {
+          "match": "Success",
+          "label": "Success"
+        },
+        {
+          "match": "In-progress",
+          "label": "In-progress"
+        }
+      ],
+      "caseInsensitive": true,
+      "fallbackLabel": "Failed",
+      "removeOriginal": false
+    }
+  ],
+  "splits": [
+    {
+      "id": "s20",
+      "sourceColumn": "Updated_Status",
+      "mappings": [
+        {
+          "value": "Success",
+          "colName": "Success Count"
+        },
+        {
+          "value": "Failed",
+          "colName": "Failed Count"
+        },
+        {
+          "value": "In-progress",
+          "colName": "In-progress Count"
+        }
+      ],
+      "removeOriginal": true
+    }
+  ],
+  "mergeCounter": 4,
+  "normCounter": 9,
+  "splitCounter": 20
+}

@@ -1,0 +1,132 @@
+{
+  "savedFrom": "D&H_Walmart_OMNI_DSV_API_Master_List",
+  "headers": [
+    "Request ID",
+    "Request Date",
+    "Manufacturer Name or Distributor Name",
+    "Distributor SKU",
+    "Manufacturer Part Number",
+    "UPC (12 digit)",
+    "PID",
+    "Status",
+    "SKU age in days",
+    "Comments",
+    "SYN Tickets",
+    "Employee Name"
+  ],
+  "keep": {
+    "Request ID": false,
+    "Request Date": true,
+    "Manufacturer Name or Distributor Name": false,
+    "Distributor SKU": false,
+    "Manufacturer Part Number": false,
+    "UPC (12 digit)": false,
+    "PID": false,
+    "Status": true,
+    "SKU age in days": false,
+    "Comments": false,
+    "SYN Tickets": false,
+    "Employee Name": true
+  },
+  "merges": [],
+  "normalizations": [
+    {
+      "id": "n7",
+      "sourceColumn": "Status",
+      "outputName": "Updated_Status",
+      "rules": [
+        {
+          "match": "Success",
+          "label": "Success"
+        },
+        {
+          "match": "Failed",
+          "label": "Failed"
+        },
+        {
+          "match": "In-progress",
+          "label": "In-progress"
+        },
+        {
+          "match": "Require WERCs assessment.",
+          "label": "Failed"
+        },
+        {
+          "match": "Image/High-res image not available on MFG sources",
+          "label": "Failed"
+        },
+        {
+          "match": "Data not available on MFG sources",
+          "label": "Failed"
+        },
+        {
+          "match": "MPN_IS_A_MODEL",
+          "label": "Failed"
+        },
+        {
+          "match": "DATA_NOT_FOUND",
+          "label": "Failed"
+        },
+        {
+          "match": "PART_NUMBER_ISSUE",
+          "label": "Failed"
+        },
+        {
+          "match": "MANUFACTURER_ISSUE_DEAD",
+          "label": "Failed"
+        },
+        {
+          "match": "DO NOT SUBMIT - Rejected as email from Iva",
+          "label": "Failed"
+        },
+        {
+          "match": "MANUFACTURER_ISSUE",
+          "label": "Failed"
+        },
+        {
+          "match": "\"Walmart API unresponsive due to token issue\"",
+          "label": "Failed"
+        },
+        {
+          "match": "Bundle/Kits",
+          "label": "Failed"
+        },
+        {
+          "match": "Part Number Issue: MPN is a Model",
+          "label": "Failed"
+        },
+        {
+          "match": "Wait until confirmation",
+          "label": "Failed"
+        }
+      ],
+      "caseInsensitive": true,
+      "fallbackLabel": "",
+      "removeOriginal": false
+    }
+  ],
+  "splits": [
+    {
+      "id": "s17",
+      "sourceColumn": "Updated_Status",
+      "mappings": [
+        {
+          "value": "Failed",
+          "colName": "Failed Count"
+        },
+        {
+          "value": "Success",
+          "colName": "Success Count"
+        },
+        {
+          "value": "In-progress",
+          "colName": "In-progress Count"
+        }
+      ],
+      "removeOriginal": true
+    }
+  ],
+  "mergeCounter": 4,
+  "normCounter": 7,
+  "splitCounter": 17
+}
